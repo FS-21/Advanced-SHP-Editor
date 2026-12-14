@@ -1975,9 +1975,6 @@ export function updateLayersList() {
                 }
             }
 
-            // Record selection change in history (direct call)
-            pushHistory([]);
-
             updateLayersList();
             renderCanvas();
         };
@@ -2016,8 +2013,9 @@ export function updateLayersList() {
         visBtn.textContent = node.visible ? '👁️' : '🚫';
         visBtn.onclick = (e) => {
             e.stopPropagation();
-            pushHistory();
             node.visible = !node.visible;
+            frame._v = (frame._v || 0) + 1;
+            pushHistory();
             renderCanvas();
             updateLayersList();
         };
@@ -2077,8 +2075,9 @@ export function updateLayersList() {
             ghostBtn.setAttribute('data-title', t('tt_layer_ghost'));
             ghostBtn.onclick = (e) => {
                 e.stopPropagation();
-                pushHistory();
                 node.ghosting = !node.ghosting;
+                frame._v = (frame._v || 0) + 1;
+                pushHistory();
                 renderCanvas();
                 updateLayersList();
             };
@@ -2121,7 +2120,6 @@ export function updateLayersList() {
             }
             maskBtn.onclick = (e) => {
                 e.stopPropagation();
-                pushHistory();
                 if (!node.isMask) {
                     node.isMask = true;
                     // Default to opacity when enabling
@@ -2140,6 +2138,8 @@ export function updateLayersList() {
                         delete node.maskType;
                     }
                 }
+                frame._v = (frame._v || 0) + 1;
+                pushHistory();
                 updateLayersList();
                 renderCanvas();
             };
@@ -2179,6 +2179,86 @@ export function updateLayersList() {
 // --- Frame List Virtualization & Caching ---
 export const FRAME_ITEM_HEIGHT = 68; // Standard height for frame thumbnails in the management panel (Reduced from 80)
 export const thumbCache = new WeakMap();
+
+export function navigateFrame(delta) {
+    if (!state.frames || state.frames.length === 0) return false;
+    if (!delta) return false;
+
+    if (state.isTmpMode) {
+        let nextIdx;
+        if (state.currentFrameIdx === -1) {
+            if (delta > 0) nextIdx = 0;
+            else return false;
+        } else {
+            nextIdx = Math.max(0, Math.min(state.frames.length - 1, state.currentFrameIdx + delta));
+            if (nextIdx === state.currentFrameIdx) return false;
+        }
+
+        if (state.floatingSelection) commitSelection();
+
+        const targetFrame = state.frames[nextIdx];
+        if (!targetFrame) return false;
+
+        state.currentFrameIdx = nextIdx;
+        state.tmpFullZPreviewActive = false;
+        state.canvasW = targetFrame.width;
+        state.canvasH = targetFrame.height;
+
+        syncLayerSelection();
+        renderTmpComponentsList();
+        updateCanvasSize();
+        updateLayersList();
+        renderCanvas();
+        renderOverlay();
+        renderPalette();
+
+        const activeBox = elements.tmpComponentsList && elements.tmpComponentsList.querySelector('.tile-component-box.active');
+        if (activeBox && typeof activeBox.scrollIntoView === 'function') {
+            activeBox.scrollIntoView({ block: 'nearest' });
+        }
+        return true;
+    }
+
+    if (state.frames.length <= 1) return false;
+    const oldIdx = state.currentFrameIdx;
+    const nextIdx = Math.max(0, Math.min(state.frames.length - 1, oldIdx + delta));
+    if (nextIdx === oldIdx) return false;
+
+    if (state.floatingSelection) commitSelection();
+
+    state.currentFrameIdx = nextIdx;
+    syncLayerSelection();
+
+    if (elements.framesList) {
+        const itemTop = nextIdx * FRAME_ITEM_HEIGHT;
+        const itemBottom = itemTop + FRAME_ITEM_HEIGHT;
+        const viewTop = elements.framesList.scrollTop;
+        const viewH = elements.framesList.clientHeight || 500;
+        if (itemTop < viewTop) {
+            elements.framesList.scrollTop = itemTop;
+        } else if (itemBottom > viewTop + viewH) {
+            elements.framesList.scrollTop = Math.max(0, itemBottom - viewH);
+        }
+    }
+
+    renderFramesList(true);
+    updateLayersList();
+    renderCanvas();
+    renderOverlay();
+
+    if (state.useShadows) {
+        const half = state.frames.length / 2;
+        if ((oldIdx >= half) !== (nextIdx >= half)) {
+            renderPalette();
+        }
+    }
+
+    const activeThumb = elements.framesList && elements.framesList.querySelector('.frame-thumb.active');
+    if (activeThumb && typeof activeThumb.scrollIntoView === 'function') {
+        activeThumb.scrollIntoView({ block: 'nearest' });
+    }
+    return true;
+}
 
 let _framesListRenderPending = false;
 export function renderFramesList(immediate = false) {
@@ -2356,9 +2436,6 @@ function _renderFramesListImmediate() {
                 state.currentFrameIdx = idx;
 
                 syncLayerSelection();
-
-                // Record selection change in history (direct call)
-                pushHistory([]);
 
                 // Restore essential UI updates (they are already debounced from previous optimizations)
                 renderFramesList();
@@ -3435,6 +3512,7 @@ export async function showChoice(title, message, label1, label2, cls1 = null, cl
     msgEl.innerHTML = message || "";
     btn1.textContent = label1;
     btn2.textContent = label2;
+    btnCancel.textContent = t('btn_cancel');
     btn1.className = cls1 || 'btn';
     btn2.className = cls2 || 'btn btn-primary';
 
@@ -3484,7 +3562,7 @@ export function createNewProject(w, h, frames = 1, useShadows = false, palette =
 
     state.frames = [];
     for (let i = 0; i < frames; i++) {
-        addFrame(w, h);
+        addFrame(w, h, null, true);
         if (solidStart) {
             // Fill the initial layer with Index 0 (Background)
             const f = state.frames[state.frames.length - 1];
@@ -3512,12 +3590,13 @@ export function createNewProject(w, h, frames = 1, useShadows = false, palette =
     }
     state.history = [];
     state.historyPtr = -1;
+    state.savedHistoryPtr = -1;
     state.selection = null;
     state.floatingSelection = null;
     state.zoom = 1;
 
     updateCanvasSize();
-    pushHistory();
+    pushHistory('all');
     renderCanvas();
     renderFramesList();
     renderPalette(); // Main palette UI
@@ -3529,10 +3608,11 @@ export function createNewProject(w, h, frames = 1, useShadows = false, palette =
     }
 }
 
-export function addFrame(w, h, data) {
+export function addFrame(w, h, data, skipHistory = false) {
     if (!w || typeof w !== 'number') w = state.canvasW;
     if (!h || typeof h !== 'number') h = state.canvasH;
     const newFrame = {
+        id: generateId(),
         width: w,
         height: h,
         lastSelectedIdx: -1, // -1 means "inherit global preferredLayerIdx"
@@ -3551,17 +3631,19 @@ export function addFrame(w, h, data) {
     };
 
     // Insert after current frame index
-    const insertIdx = state.currentFrameIdx + 1;
+    const insertIdx = state.frames.length === 0 ? 0 : Math.min(state.frames.length, state.currentFrameIdx + 1);
     state.frames.splice(insertIdx, 0, newFrame);
     state.currentFrameIdx = insertIdx;
     syncLayerSelection();
 
-    renderFramesList();
-    updateLayersList();
-    renderCanvas();
-    renderPalette();
-    pushHistory();
-    if (typeof updateUIState === 'function') updateUIState();
+    if (!skipHistory) {
+        pushHistory('all');
+        renderFramesList();
+        updateLayersList();
+        renderCanvas();
+        renderPalette();
+        if (typeof updateUIState === 'function') updateUIState();
+    }
 }
 
 
@@ -3707,7 +3789,7 @@ export function setupMultiFrameOps() {
 export async function openMultiFrameDialog() {
     const dlg = document.getElementById('dialogMultiFrame');
     if (!state.activeLayerId) {
-        await showAlert("Please select a layer first.");
+        await showAlert(t('msg_select_layer_first'));
         return;
     }
     const idx = state.currentFrameIdx;
@@ -3730,7 +3812,7 @@ export async function processMultiFrameOp() {
     const dlg = document.getElementById('dialogMultiFrame');
 
     if (isNaN(start) || isNaN(end) || start < 0 || end >= state.frames.length || start > end) {
-        await showAlert("Invalid Frame Range");
+        await showAlert(t('msg_invalid_frame_range'));
         return;
     }
 
@@ -3740,7 +3822,7 @@ export async function processMultiFrameOp() {
     if (!res) return;
 
     if (res.parent[res.index].type === 'external_shp') {
-        alert("Cannot duplicate/move External SHP layer through frames.");
+        alert(t('msg_cannot_dup_ext_shp'));
         return;
     }
     const { parent, index } = res;
@@ -3791,7 +3873,7 @@ export async function processMultiFrameOp() {
         state.activeLayerId = null;
     }
 
-    pushHistory();
+    pushHistory('all');
     dlg.close();
     updateLayersList();
     renderCanvas();
@@ -3871,6 +3953,9 @@ export async function openActiveLayerProperties(node = null) {
             node.maskType = result.maskType; // 'opacity' or 'hide'
         }
 
+        const frame = state.frames[state.currentFrameIdx];
+        if (frame) frame._v = (frame._v || 0) + 1;
+        pushHistory();
         updateLayersList();
         renderCanvas();
     }
@@ -3881,7 +3966,7 @@ export async function deleteLayer(bypassConfirm = false) {
     if (!state.activeLayerId) return;
 
     if (!bypassConfirm) {
-        const confirmed = await showConfirm("ARE YOU SURE YOU WANT TO DELETE THE SELECTED LAYER?");
+        const confirmed = await showConfirm(t('msg_confirm_delete_layer'));
         if (!confirmed) return;
     }
 
@@ -4001,6 +4086,7 @@ export function moveLayerUp() {
         const tmp = parent[index];
         parent[index] = parent[index - 1];
         parent[index - 1] = tmp;
+        frame._v = (frame._v || 0) + 1;
         pushHistory();
         updateLayersList();
         renderCanvas();
@@ -4024,6 +4110,7 @@ export function moveLayerDown() {
         const tmp = parent[index];
         parent[index] = parent[index + 1];
         parent[index + 1] = tmp;
+        frame._v = (frame._v || 0) + 1;
         pushHistory();
         updateLayersList();
         renderCanvas();
@@ -4085,7 +4172,7 @@ export function mergeLayerDown() {
         }
 
         if (targetIndex === -1) {
-            showAlert("Merge Down", "This mask has no valid layer below to merge into.");
+            showAlert(t('dlg_merge_down_title'), t('msg_mask_no_layer_below'));
             return;
         }
 
@@ -5055,8 +5142,8 @@ export function pasteClipboard(newLayer = true) {
 export function pasteAsNewFrame() {
     if (!state.clipboard) return;
 
-    // Add a new frame with current project dimensions
-    addFrame(state.canvasW, state.canvasH);
+    // Add a new frame without pushing an intermediate empty-frame snapshot
+    addFrame(state.canvasW, state.canvasH, null, true);
 
     // Paste into the newly created frame's active layer (which is "Layer 1")
     pasteClipboard(false);
@@ -5195,8 +5282,6 @@ export function startMovingSelectionPixels() {
     const layer = getActiveLayer();
     if (!layer || !layer.visible) return;
 
-    pushHistory();
-
     const s = state.selection;
     const w = s.w;
     const h = s.h;
@@ -5274,7 +5359,7 @@ export function finishMovingSelectionPixels() {
 }
 
 
-export function commitSelection() {
+export function commitSelection(skipHistory = false) {
     if (!state.floatingSelection) return;
     const layer = getActiveLayer();
     if (!layer) return;
@@ -5309,8 +5394,11 @@ export function commitSelection() {
     state.floatingSelection = null;
     state.isMovingSelection = false;
 
-    // Save state AFTER committing to capture the merged pixels
-    pushHistory();
+    if (!skipHistory) {
+        const replaceTop = (state._nudgeHistoryPtr === state.historyPtr && state.historyPtr === state.history.length - 1);
+        state._nudgeHistoryPtr = -1;
+        pushHistory(null, replaceTop ? { replaceTop: true } : null);
+    }
 
     renderCanvas();
     updateLayersList();
@@ -5472,12 +5560,10 @@ export function handleLayerDrop(srcId, targetId, position = 'above') {
             return false;
         }
         if (isChild(srcNode, targetId)) {
-            alert("Cannot move a group inside itself.");
+            alert(t('msg_cannot_move_group_self'));
             return;
         }
     }
-
-    pushHistory();
 
     // 4. Remove Source
     srcParent.splice(srcIndex, 1);
@@ -5503,6 +5589,8 @@ export function handleLayerDrop(srcId, targetId, position = 'above') {
     finalParent.splice(finalIndex, 0, srcNode);
 
     state.activeLayerId = srcNode.id;
+    frame._v = (frame._v || 0) + 1;
+    pushHistory();
     updateLayersList();
     renderCanvas();
 }
@@ -5608,9 +5696,9 @@ export function escapeRegExp(string) {
 
 export function nestLayer(source, target) {
     if (!source) return;
-    pushHistory();
 
     const frame = state.frames[state.currentFrameIdx];
+    let mutated = false;
 
     if (source.clipped) {
         // UNCLIP: Move out of parent back to sibling list
@@ -5624,6 +5712,7 @@ export function nestLayer(source, target) {
                 // Insert into grandparent (parentRes.parent) above parentNode
                 parentRes.parent.splice(parentRes.index, 0, source);
                 source.clipped = false;
+                mutated = true;
             }
         }
     } else {
@@ -5646,8 +5735,13 @@ export function nestLayer(source, target) {
         actualTarget.children.unshift(source);
         actualTarget.expanded = true;
         source.clipped = true;
+        mutated = true;
     }
 
+    if (mutated) {
+        frame._v = (frame._v || 0) + 1;
+        pushHistory();
+    }
     updateLayersList();
     renderCanvas();
 }
@@ -6029,31 +6123,27 @@ export function initFrameManager() {
         let title = "";
         let message = "";
         if (selection.size === 1) {
-            title = `ARE YOU SURE YOU WANT TO DELETE FRAME ${Array.from(selection)[0]}?`;
+            title = t('msg_confirm_delete_frame_single', { index: Array.from(selection)[0] });
         } else {
             const sortedIndices = Array.from(selection).sort((a, b) => a - b);
-            title = `ARE YOU SURE YOU WANT TO DELETE THE ${selection.size} SELECTED FRAMES?`;
-            message = `Indices affected: ${sortedIndices.join(', ')}`;
+            title = t('msg_confirm_delete_frames_multi', { count: selection.size });
+            message = t('msg_indices_affected', { indices: sortedIndices.join(', ') });
         }
 
         const confirmed = await showConfirm(title, message);
         if (!confirmed) return;
 
-        // Identify frames to delete for history optimization (only for original)
+        // Validate deletion constraints for original section
         if (activeSection === 'original') {
-            let framesToDelete = [];
             if (fmIsPairLogic()) {
                 const pairs = fmGetPairs(frames);
                 const half = pairs.length;
                 const pairIndicesToDelete = new Set(Array.from(fmSelection).map(i => i < half ? i : i - half));
-                if (pairIndicesToDelete.size === pairs.length) { await showAlert("CANNOT DELETE", "At least one frame must remain."); return; }
-                pairIndicesToDelete.forEach(pairIdx => { framesToDelete.push(pairIdx); framesToDelete.push(pairIdx + half); });
+                if (pairIndicesToDelete.size === pairs.length) { await showAlert(t('dlg_cannot_delete_title'), t('msg_at_least_one_frame')); return; }
             } else {
                 const indices = fmGetSelectedIndices().sort((a, b) => a - b);
-                if (indices.length === state.frames.length) { await showAlert("CANNOT DELETE", "At least one frame must remain."); return; }
-                framesToDelete = indices;
+                if (indices.length === state.frames.length) { await showAlert(t('dlg_cannot_delete_title'), t('msg_at_least_one_frame')); return; }
             }
-            pushHistory(framesToDelete);
         }
 
         if (fmIsPairLogic(frames)) {
@@ -6069,8 +6159,9 @@ export function initFrameManager() {
         }
 
         if (activeSection === 'original') {
-            state.currentFrameIdx = 0;
+            state.currentFrameIdx = Math.min(state.currentFrameIdx, Math.max(0, state.frames.length - 1));
             syncLayerSelection();
+            pushHistory('all');
             renderCanvas();
             renderFramesList();
             updateLayersList();
@@ -6084,6 +6175,7 @@ export function initFrameManager() {
         const w = state.canvasW;
         const h = state.canvasH;
         const createFrameObj = () => ({
+            id: generateId(),
             width: w,
             height: h,
             lastSelectedIdx: -1,
@@ -6109,8 +6201,6 @@ export function initFrameManager() {
         const isPairMode = fmIsPairLogic(frames);
         const hadSelection = selection.size > 0;
 
-        if (activeSection === 'original') pushHistory([]);
-
         if (isPairMode) {
             const pairs = fmGetPairs(frames);
             const half = pairs.length;
@@ -6128,7 +6218,7 @@ export function initFrameManager() {
 
             fmSetPairs(pairs, activeSection);
 
-            state.currentFrameIdx = insertIdx;
+            if (activeSection === 'original') state.currentFrameIdx = insertIdx;
 
             const newHalf = pairs.length;
             selection.clear();
@@ -6140,7 +6230,7 @@ export function initFrameManager() {
                 insertIdx = Math.max(...selection) + 1;
             }
             frames.splice(insertIdx, 0, createFrameObj());
-            state.currentFrameIdx = insertIdx;
+            if (activeSection === 'original') state.currentFrameIdx = insertIdx;
 
             if (hadSelection) {
                 selection.clear();
@@ -6148,6 +6238,10 @@ export function initFrameManager() {
             }
         }
 
+        if (activeSection === 'original') {
+            syncLayerSelection();
+            pushHistory('all');
+        }
         renderFrameManager();
         renderCanvas();
         renderFramesList();
@@ -6162,7 +6256,6 @@ export function initFrameManager() {
         const selection = activeSection === 'original' ? fmSelection : fmNewSelection;
 
         if (selection.size === 0) return;
-        if (activeSection === 'original') pushHistory([]);
 
         const regenIds = (layers) => {
             layers.forEach(l => {
@@ -6180,10 +6273,10 @@ export function initFrameManager() {
             const dups = selPairIndices.map(i => {
                 const orig = pairs[i];
                 const p = {
-                    normal: { ...orig.normal, layers: orig.normal.layers.map(l => cloneLayerNode(l)) }
+                    normal: { ...orig.normal, id: generateId(), layers: orig.normal.layers.map(l => cloneLayerNode(l)) }
                 };
                 if (orig.shadow) {
-                    p.shadow = { ...orig.shadow, layers: orig.shadow.layers.map(l => cloneLayerNode(l)) };
+                    p.shadow = { ...orig.shadow, id: generateId(), layers: orig.shadow.layers.map(l => cloneLayerNode(l)) };
                 }
 
                 regenIds(p.normal.layers);
@@ -6208,7 +6301,7 @@ export function initFrameManager() {
             const targetIdx = indices[0];
             const newFrames = indices.map(idx => {
                 const orig = frames[idx];
-                const clone = { ...orig, layers: orig.layers.map(l => cloneLayerNode(l)) };
+                const clone = { ...orig, id: generateId(), layers: orig.layers.map(l => cloneLayerNode(l)) };
                 regenIds(clone.layers);
                 return clone;
             });
@@ -6217,8 +6310,11 @@ export function initFrameManager() {
             for (let i = 0; i < newFrames.length; i++) selection.add(targetIdx + i);
         }
 
+        if (activeSection === 'original') {
+            pushHistory('all');
+            renderFramesList();
+        }
         renderFrameManager();
-        if (activeSection === 'original') renderFramesList();
     };
 
     // --- FM Split Resizer Logic ---
@@ -6289,20 +6385,16 @@ export function initFrameManager() {
             fmClipboardIsPairs = false;
         }
 
-        // History and removal logic
+        // Validate removal constraints for original section
         if (activeSection === 'original') {
-            let framesToCut = [];
             if (fmIsPairLogic()) {
                 const half = Math.ceil(state.frames.length / 2);
                 const pIdxs = new Set(Array.from(fmSelection).map(i => i < half ? i : i - half));
-                if (pIdxs.size === half) { await showAlert("CANNOT CUT", "One frame must remain."); return; }
-                pIdxs.forEach(pi => { framesToCut.push(pi); framesToCut.push(pi + half); });
+                if (pIdxs.size === half) { await showAlert(t('dlg_cannot_cut_title'), t('msg_one_frame_must_remain')); return; }
             } else {
                 const idxs = fmGetSelectedIndices().sort((a, b) => a - b);
-                if (idxs.length === state.frames.length) { await showAlert("CANNOT CUT", "One frame must remain."); return; }
-                framesToCut = idxs;
+                if (idxs.length === state.frames.length) { await showAlert(t('dlg_cannot_cut_title'), t('msg_one_frame_must_remain')); return; }
             }
-            pushHistory(framesToCut);
         }
 
         if (fmIsPairLogic(frames)) {
@@ -6318,8 +6410,9 @@ export function initFrameManager() {
         }
 
         if (activeSection === 'original') {
-            state.currentFrameIdx = 0;
+            state.currentFrameIdx = Math.min(state.currentFrameIdx, Math.max(0, state.frames.length - 1));
             syncLayerSelection();
+            pushHistory('all');
             renderCanvas();
             renderFramesList();
             updateLayersList();
@@ -6366,8 +6459,6 @@ export function initFrameManager() {
         const targetList = activeSection === 'original' ? state.frames : state.fmNewFrames;
         const targetSelection = activeSection === 'original' ? fmSelection : fmNewSelection;
 
-        if (activeSection === 'original') pushHistory([]);
-
         const regenIds = (layers) => {
             layers.forEach(l => {
                 l.id = generateId();
@@ -6376,6 +6467,7 @@ export function initFrameManager() {
         };
 
         const createBlankFrame = () => ({
+            id: generateId(),
             width: state.canvasW,
             height: state.canvasH,
             layers: [{
@@ -6394,15 +6486,15 @@ export function initFrameManager() {
             let pastedPairs = [];
             if (fmClipboardIsPairs) {
                 pastedPairs = fmClipboardVals.map(p => {
-                    const clone = { normal: { ...p.normal, layers: p.normal.layers.map(l => cloneLayerNode(l)) } };
-                    if (p.shadow) clone.shadow = { ...p.shadow, layers: p.shadow.layers.map(l => cloneLayerNode(l)) };
+                    const clone = { normal: { ...p.normal, id: generateId(), layers: p.normal.layers.map(l => cloneLayerNode(l)) } };
+                    if (p.shadow) clone.shadow = { ...p.shadow, id: generateId(), layers: p.shadow.layers.map(l => cloneLayerNode(l)) };
                     regenIds(clone.normal.layers);
                     if (clone.shadow) regenIds(clone.shadow.layers);
                     return clone;
                 });
             } else {
                 pastedPairs = fmClipboardVals.map(f => {
-                    const clone = { ...f, layers: f.layers.map(l => cloneLayerNode(l)) };
+                    const clone = { ...f, id: generateId(), layers: f.layers.map(l => cloneLayerNode(l)) };
                     regenIds(clone.layers);
                     return { normal: clone, shadow: createBlankFrame() };
                 });
@@ -6422,18 +6514,18 @@ export function initFrameManager() {
             let pastedFrames = [];
             if (fmClipboardIsPairs) {
                 fmClipboardVals.forEach(p => {
-                    const n = { ...p.normal, layers: p.normal.layers.map(l => cloneLayerNode(l)) };
+                    const n = { ...p.normal, id: generateId(), layers: p.normal.layers.map(l => cloneLayerNode(l)) };
                     regenIds(n.layers);
                     pastedFrames.push(n);
                     if (p.shadow) {
-                        const s = { ...p.shadow, layers: p.shadow.layers.map(l => cloneLayerNode(l)) };
+                        const s = { ...p.shadow, id: generateId(), layers: p.shadow.layers.map(l => cloneLayerNode(l)) };
                         regenIds(s.layers);
                         pastedFrames.push(s);
                     }
                 });
             } else {
                 pastedFrames = fmClipboardVals.map(f => {
-                    const clone = { ...f, layers: f.layers.map(l => cloneLayerNode(l)) };
+                    const clone = { ...f, id: generateId(), layers: f.layers.map(l => cloneLayerNode(l)) };
                     regenIds(clone.layers);
                     return clone;
                 });
@@ -6443,12 +6535,13 @@ export function initFrameManager() {
             for (let i = 0; i < pastedFrames.length; i++) targetSelection.add(targetIdx + i);
         }
 
-        renderFrameManager();
         if (activeSection === 'original') {
+            pushHistory('all');
             renderFramesList();
             renderCanvas();
             if (typeof updateUIState === 'function') updateUIState();
         }
+        renderFrameManager();
         updateFrameManagerButtonStates();
     };
 
@@ -7955,7 +8048,7 @@ export function pasteClipboardRange(targetType, startFrame, endFrame) {
         state.activeLayerId = targetLayerId;
     }
 
-    pushHistory();
+    pushHistory('all');
 
     renderCanvas();
     updateLayersList();
@@ -8441,7 +8534,6 @@ export function renderTmpComponentsList() {
         }
 
         syncLayerSelection();
-        pushHistory([]);
 
         renderTmpComponentsList();
         updateCanvasSize();
@@ -8524,7 +8616,6 @@ export function renderTmpComponentsList() {
         }
 
         syncLayerSelection();
-        pushHistory([]);
 
         renderTmpComponentsList();
         updateCanvasSize();
@@ -8588,7 +8679,6 @@ export function renderTmpComponentsList() {
             state.canvasH = frame.height;
 
             syncLayerSelection();
-            pushHistory([]);
 
             renderTmpComponentsList();
             updateCanvasSize();

@@ -32,6 +32,7 @@ import { openCameoGeneratorDialog, initCameoGenerator } from './cameo_generator.
 import { openConvertPaletteDialog } from './palette_convert.js';
 import { saveTmpSelectedTilesToFile } from './export_helper.js';
 import { isNativeApp, nativeReadFile, nativeOpenFileDialog, nativeGetFileModifiedTime } from './native_bridge.js';
+import { initHotkeysUI, renderHotkeysPreferencesUI, hkCancelRecording, syncMenuShortcuts } from './hotkeys.js';
 
 
 
@@ -445,6 +446,9 @@ export function updateMenuState(hasProject) {
     
     if (needsReTranslate && typeof applyTranslations === 'function') {
         applyTranslations();
+        if (typeof syncMenuShortcuts === 'function') {
+            syncMenuShortcuts();
+        }
         if (typeof setupTooltips === 'function') {
             setupTooltips();
         }
@@ -1160,7 +1164,7 @@ function setupDragAndDrop(zone, input, callback) {
 async function handleSpriteSheetFileSelect(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (ext !== 'png' && ext !== 'pcx') {
-        alert("Invalid file type. Please select a PNG or PCX image.");
+        alert(t('msg_invalid_file_png_pcx'));
         return;
     }
     spriteSheetFile = file;
@@ -1226,10 +1230,15 @@ async function handleImportSpriteSheet() {
     if (frameW > state.canvasW || frameH > state.canvasH) {
         const maxW = Math.max(frameW, state.canvasW);
         const maxH = Math.max(frameH, state.canvasH);
-        const msg = `The frames to import (${frameW}x${frameH}) are larger than the current SHP (${state.canvasW}x${state.canvasH}).\n\n` +
-            `Do you want to RESIZE the SHP to ${maxW}x${maxH} to show these images?\n` +
-            `(If you cancel, images will be cropped)`;
-        const shouldResize = await showConfirm("RESIZE SHP", msg);
+        const msg = t('msg_import_frames_larger', {
+            impW: frameW,
+            impH: frameH,
+            shpW: state.canvasW,
+            shpH: state.canvasH,
+            maxW,
+            maxH
+        });
+        const shouldResize = await showConfirm(t('dlg_resize_shp_title'), msg);
         if (shouldResize) {
             pendingResize = { w: maxW, h: maxH };
         }
@@ -1237,10 +1246,10 @@ async function handleImportSpriteSheet() {
 
     const hasProject = state.frames.length > 0;
     const confirmed = await showConfirm(
-        hasProject ? "IMPORT SPRITE SHEET?" : "CREATE NEW SHP FROM SPRITE SHEET?",
+        hasProject ? t('dlg_import_sheet_title') : t('dlg_create_shp_from_sheet_title'),
         hasProject
-            ? `This will add ${numToImport} frames to the current SHP. Continue?`
-            : `There is no SHP open. This will create a NEW SHP and add ${numToImport} frames to its. Continue?`
+            ? t('msg_confirm_import_add_frames', { count: numToImport })
+            : t('msg_confirm_create_shp_add_frames', { count: numToImport })
     );
 
     const oldLength = state.frames.length;
@@ -1267,7 +1276,7 @@ async function handleImportSpriteSheet() {
                     }
                 }
             }
-            addFrame(frameW, frameH, frameData);
+            addFrame(frameW, frameH, frameData, true);
         }
         if (elements.importSpriteSheetDialog) elements.importSpriteSheetDialog.close();
 
@@ -1290,7 +1299,7 @@ async function handleImportSpriteSheet() {
 async function handleOtherShpFileSelect(file) {
     const ext = file.name.split('.').pop().toLowerCase();
     if (ext !== 'shp' && ext !== 'sha') {
-        alert("Invalid file type. Please select an SHP file.");
+        alert(t('msg_invalid_file_shp'));
         return;
     }
     try {
@@ -1318,7 +1327,7 @@ async function handleOtherShpFileSelect(file) {
         if (elements.btnClearOtherShp) elements.btnClearOtherShp.style.display = 'inline-block';
         if (elements.btnImpOtherOk) elements.btnImpOtherOk.disabled = false;
     } catch (err) {
-        alert("Error reading SHP: " + err.message);
+        alert(t('msg_err_reading_shp', { error: err.message }));
     }
 }
 
@@ -1356,10 +1365,15 @@ async function handleImportOtherShp() {
     if (otherShp.width > state.canvasW || otherShp.height > state.canvasH) {
         const maxW = Math.max(otherShp.width, state.canvasW);
         const maxH = Math.max(otherShp.height, state.canvasH);
-        const msg = `The SHP to import (${otherShp.width}x${otherShp.height}) is larger than the current SHP (${state.canvasW}x${state.canvasH}).\n\n` +
-            `Do you want to RESIZE the SHP to ${maxW}x${maxH} to show these images?\n` +
-            `(If you cancel, images will be cropped)`;
-        const shouldResize = await showConfirm("RESIZE SHP", msg);
+        const msg = t('msg_import_shp_larger', {
+            impW: otherShp.width,
+            impH: otherShp.height,
+            shpW: state.canvasW,
+            shpH: state.canvasH,
+            maxW,
+            maxH
+        });
+        const shouldResize = await showConfirm(t('dlg_resize_shp_title'), msg);
         if (shouldResize) {
             pendingResize = { w: maxW, h: maxH };
         }
@@ -1367,10 +1381,10 @@ async function handleImportOtherShp() {
 
     const hasProject = state.frames.length > 0;
     const confirmed = await showConfirm(
-        hasProject ? "IMPORT FROM ANOTHER SHP?" : "CREATE NEW SHP FROM ANOTHER SHP?",
+        hasProject ? t('dlg_import_other_shp_title') : t('dlg_create_shp_from_other_title'),
         hasProject
-            ? `This will add ${numFrames} frames to the current SHP. Continue?`
-            : `There is no SHP open. This will create a NEW SHP and add ${numFrames} frames to its. Continue?`
+            ? t('msg_confirm_import_add_frames', { count: numFrames })
+            : t('msg_confirm_create_shp_add_frames', { count: numFrames })
     );
 
     const oldLength = state.frames.length;
@@ -1394,7 +1408,7 @@ async function handleImportOtherShp() {
                 frameData[y * state.canvasW + x] = srcIndices[y * shpFrame.width + x];
             }
         }
-        addFrame(state.canvasW, state.canvasH, frameData);
+        addFrame(state.canvasW, state.canvasH, frameData, true);
     }
     if (elements.importOtherShpDialog) elements.importOtherShpDialog.close();
 
@@ -1760,6 +1774,10 @@ export function openPreferencesDialog() {
     const cbSplash = document.getElementById('cbPrefShowSplash');
     if (cbSplash) cbSplash.checked = savedSplash === null ? true : savedSplash !== '0';
 
+    if (typeof renderHotkeysPreferencesUI === 'function') {
+        renderHotkeysPreferencesUI();
+    }
+
     if (isDesktopApp()) {
         invokeTauri('check_file_associations').then(assocExts => {
             if (Array.isArray(assocExts)) {
@@ -1792,7 +1810,19 @@ export function setupPreferencesDialog() {
     const dlg = document.getElementById('preferencesDialog');
     if (!dlg) return;
 
-    dlg.addEventListener('close', () => {
+    const saveGeneralPreferences = () => {
+        const selComp = document.getElementById('selPrefDefaultCompression');
+        if (selComp) localStorage.setItem('ase_pref_default_comp', selComp.value);
+
+        const selCompTdRa = document.getElementById('selPrefDefaultCompressionTdRa');
+        if (selCompTdRa) localStorage.setItem('ase_pref_default_comp_td_ra', selCompTdRa.value);
+
+        const selPal = document.getElementById('selPrefStartupPalette');
+        if (selPal) localStorage.setItem('ase_pref_startup_pal', selPal.value);
+
+        const cbGrid = document.getElementById('cbPrefShowGrid');
+        if (cbGrid) localStorage.setItem('ase_pref_show_grid', cbGrid.checked ? '1' : '0');
+
         const cbReloaded = document.getElementById('cbPrefShowCnCReloaded');
         if (cbReloaded) {
             const isEnabled = cbReloaded.checked;
@@ -1806,37 +1836,38 @@ export function setupPreferencesDialog() {
         if (cbSplash) {
             localStorage.setItem('ase_pref_show_splash', cbSplash.checked ? '1' : '0');
         }
+    };
+
+    const tabBtns = dlg.querySelectorAll('.pref-tab-btn');
+    const panelGeneral = document.getElementById('prefTabPanelGeneral');
+    const panelHotkeys = document.getElementById('prefTabPanelHotkeys');
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (typeof hkCancelRecording === 'function') hkCancelRecording();
+            const target = btn.getAttribute('data-pref-tab');
+            tabBtns.forEach(b => b.classList.toggle('active', b === btn));
+            if (panelGeneral) panelGeneral.classList.toggle('active', target === 'general');
+            if (panelHotkeys) panelHotkeys.classList.toggle('active', target === 'hotkeys');
+            if (target === 'hotkeys' && typeof renderHotkeysPreferencesUI === 'function') {
+                renderHotkeysPreferencesUI();
+            }
+        });
+    });
+
+    if (typeof initHotkeysUI === 'function') {
+        initHotkeysUI();
+    }
+
+    dlg.addEventListener('close', () => {
+        if (typeof hkCancelRecording === 'function') hkCancelRecording();
+        saveGeneralPreferences();
     });
 
     const btnClose = document.getElementById('btnClosePreferences');
     if (btnClose) {
         btnClose.onclick = () => {
-            const selComp = document.getElementById('selPrefDefaultCompression');
-            if (selComp) localStorage.setItem('ase_pref_default_comp', selComp.value);
-
-            const selCompTdRa = document.getElementById('selPrefDefaultCompressionTdRa');
-            if (selCompTdRa) localStorage.setItem('ase_pref_default_comp_td_ra', selCompTdRa.value);
-
-            const selPal = document.getElementById('selPrefStartupPalette');
-            if (selPal) localStorage.setItem('ase_pref_startup_pal', selPal.value);
-
-            const cbGrid = document.getElementById('cbPrefShowGrid');
-            if (cbGrid) localStorage.setItem('ase_pref_show_grid', cbGrid.checked ? '1' : '0');
-
-            const cbReloaded = document.getElementById('cbPrefShowCnCReloaded');
-            if (cbReloaded) {
-                const isEnabled = cbReloaded.checked;
-                localStorage.setItem('ase_pref_show_cncreloaded', isEnabled ? '1' : '0');
-                if (typeof window.setCnCReloadedMode === 'function') {
-                    window.setCnCReloadedMode(isEnabled);
-                }
-            }
-
-            const cbSplash = document.getElementById('cbPrefShowSplash');
-            if (cbSplash) {
-                localStorage.setItem('ase_pref_show_splash', cbSplash.checked ? '1' : '0');
-            }
-
+            if (typeof hkCancelRecording === 'function') hkCancelRecording();
+            saveGeneralPreferences();
             if (typeof dlg.close === 'function') dlg.close();
             else dlg.removeAttribute('open');
         };
@@ -2547,7 +2578,7 @@ function setupResizeImageDialog() {
             const nh = parseInt(elements.inpResizeH.value) || state.canvasH;
 
             if (nw > 5000 || nh > 5000) {
-                alert("ERROR: Maximum allowed dimensions are 5000x5000px.");
+                alert(t('msg_max_dimensions'));
                 return;
             }
 
@@ -2681,22 +2712,22 @@ function setupUnifiedCanvasResizeDialog() {
                 const newW = parseInt(elements.inpCanvasW.value) || state.canvasW;
                 const newH = parseInt(elements.inpCanvasH.value) || state.canvasH;
                 if (newW > 5000 || newH > 5000) {
-                    alert("ERROR: Maximum allowed dimensions are 5000x5000px.");
+                    alert(t('msg_max_dimensions'));
                     return;
                 }
                 const anchor = elements.selCanvasAnchor.value || 'c';
                 if (newW > 0 && newH > 0) resizeCanvas(newW, newH, anchor);
             } else {
-                const t = parseInt(elements.inpAdvOffTop.value) || 0, b = parseInt(elements.inpAdvOffBot.value) || 0;
-                const l = parseInt(elements.inpAdvOffLeft.value) || 0, r = parseInt(elements.inpAdvOffRight.value) || 0;
-                const finalW = state.canvasW + l + r;
-                const finalH = state.canvasH + t + b;
+                const topOff = parseInt(elements.inpAdvOffTop.value) || 0, botOff = parseInt(elements.inpAdvOffBot.value) || 0;
+                const leftOff = parseInt(elements.inpAdvOffLeft.value) || 0, rightOff = parseInt(elements.inpAdvOffRight.value) || 0;
+                const finalW = state.canvasW + leftOff + rightOff;
+                const finalH = state.canvasH + topOff + botOff;
 
                 if (finalW > 5000 || finalH > 5000) {
-                    alert("ERROR: Maximum allowed dimensions are 5000x5000px.");
+                    alert(t('msg_max_dimensions'));
                     return;
                 }
-                resizeCanvasOffsets(t, b, l, r);
+                resizeCanvasOffsets(topOff, botOff, leftOff, rightOff);
             }
             elements.canvasResizeUnifiedDialog.close();
         };
@@ -4290,7 +4321,7 @@ async function openRecentFile(handle, paletteId, openInNewTab = false) {
         }
     } catch (err) {
         console.error('[Recent Files] Failed to open:', err);
-        alert('Failed to open recent file: ' + err.message);
+        alert(t('msg_err_open_recent', { error: err.message }));
     }
 }
 

@@ -20,6 +20,7 @@ import {
     updateUIState
 } from './ui.js';
 import { pushHistory } from './history.js';
+import { t } from './translations.js';
 import {
     base64ToBuffer,
     updatePaletteSelectorUI,
@@ -95,11 +96,11 @@ function initConvertPaletteDialog() {
                 if (pal && pal.length === 256) {
                     setConvertTargetPalette(pal, { id: 'custom_file_' + Date.now(), name: file.name });
                 } else {
-                    alert(state.translations['msg_invalid_palette'] || "Invalid palette format");
+                    alert(t('msg_invalid_palette'));
                 }
             } catch (err) {
                 console.error("Error loading custom palette:", err);
-                alert("Error loading palette: " + err.message);
+                alert(t('msg_err_loading_palette', { error: err.message }));
             }
         };
     }

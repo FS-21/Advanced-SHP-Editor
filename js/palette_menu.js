@@ -59,7 +59,7 @@ function saveLibrary() {
     } catch (e) {
         console.error('PaletteLibrary: failed to save to localStorage', e);
         if (e.name === 'QuotaExceededError') {
-            alert('Palette storage is full. Try deleting some custom palettes to free space.');
+            alert(t('msg_pal_storage_full'));
         }
     }
 }
@@ -185,7 +185,7 @@ export function applyPaletteFromEntry(entry, isManual = true) {
         recordUsage(entry);
         refreshPalettesMenuDynamic();
     } catch (e) {
-        alert('Error applying palette: ' + e.message);
+        alert(t('msg_err_applying_palette', { error: e.message }));
     }
 }
 
@@ -1364,13 +1364,13 @@ async function mgrImportFiles(files, forcedTargetId = null) {
     if (imported > 0) {
         console.log(`Imported ${imported} palette(s)`);
     } else if (files.length > 0) {
-        alert('None of the selected files could be read as valid palettes (JASC-PAL or 768-byte binary).');
+        alert(t('msg_no_valid_palettes_selected'));
     }
 }
 
 // ── TOOLBAR ACTIONS ───────────────────────────────────────────
 async function mgrNewFolder() {
-    const name = await showPrompt('NEW FOLDER', 'Enter folder name:');
+    const name = await showPrompt(t('dlg_new_folder_title'), t('msg_enter_folder_name'));
     if (!name || !name.trim()) return;
     const lib = getLib();
     const node = { id: generateId(), name: name.trim(), type: 'folder', children: [] };
@@ -1398,7 +1398,11 @@ async function mgrRename() {
     if (!node) return;
     const isFolder = node.type === 'folder';
     const current = node.name;
-    const newName = await showPrompt('RENAME', `Enter new name for ${isFolder ? 'folder' : 'palette'}:`, current);
+    const newName = await showPrompt(
+        t('dlg_rename_title'),
+        isFolder ? t('msg_enter_new_name_folder') : t('msg_enter_new_name_palette'),
+        current
+    );
     if (!newName || !newName.trim() || newName.trim() === current) return;
     node.name = newName.trim();
     saveLibrary();
@@ -1444,7 +1448,7 @@ async function mgrDelete() {
         const node = findNodeById(lib.custom, id);
         if (node) {
             const strip = node.type === 'palette' ? generatePaletteStripHTML(node) : '';
-            const typeSuffix = node.type === 'folder' ? ' (folder + contents)' : '';
+            const typeSuffix = node.type === 'folder' ? ` ${t('lbl_folder_plus_contents')}` : '';
             names.push(`
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:15px; margin-bottom:4px; width:100%;">
                     <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:400px;" title="${node.name}${typeSuffix}">
@@ -1456,7 +1460,7 @@ async function mgrDelete() {
         }
     });
 
-    const title = `Delete ${_mgrSelection.size} item(s)?`;
+    const title = t('dlg_delete_items_title', { count: _mgrSelection.size });
     const message = `${t("msg_delete_confirm")}<br><br><div style="text-align:left; padding-left:20px; color:#f56565;">${names.join("<br>")}</div><br>${t("msg_cannot_be_undone")}`;
 
     // Dynamic import to avoid circular dependency if possible, though they are usually co-resident

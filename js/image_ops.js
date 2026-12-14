@@ -689,8 +689,9 @@ export async function resizeImage(newW, newH, method = 'nearest', postProcess = 
     state.frames.forEach(f => totalLayers += countLayersRecursive(f.layers));
     let processedLayers = 0;
 
-    // Snapshot BEFORE any mutations so undo can restore the original state
-    pushHistory("all");
+    if (state.floatingSelection) {
+        commitSelection(true);
+    }
 
     // Show Progress Modal
     if (elements.progressModal) {
@@ -755,6 +756,9 @@ export async function resizeImage(newW, newH, method = 'nearest', postProcess = 
 
     // Clear selection after resize
     state.selection = null;
+    state.floatingSelection = null;
+
+    pushHistory("all");
 
     updateCanvasSize();
     renderCanvas();
@@ -768,11 +772,12 @@ export function resizeCanvas(newW, newH, anchor = 'c') {
     if (state.isTmpMode) return;
     if (!state.frames.length) return;
 
+    if (state.floatingSelection) {
+        commitSelection(true);
+    }
+
     const oldW = state.canvasW;
     const oldH = state.canvasH;
-
-    // Snapshot BEFORE any mutations so undo can restore the original state
-    pushHistory("all");
 
     // Calculate Offset based on Anchor
     let offX = 0;
@@ -791,43 +796,50 @@ export function resizeCanvas(newW, newH, anchor = 'c') {
     state.canvasW = newW;
     state.canvasH = newH;
 
-    state.frames.forEach(frame => {
-        frame.width = newW;
-        frame.height = newH;
-
-        frame.layers.forEach(layer => {
+    const resizeCanvasNodes = (nodes) => {
+        nodes.forEach(layer => {
             if (layer.type === 'external_shp') {
-                // External SHP layers preserve their content dimensions and data.
-                // We just adjust their position based on the anchor offset (expansion/cropping).
                 layer.x = (layer.x || 0) + offX;
                 layer.y = (layer.y || 0) + offY;
                 return;
             }
+            if (layer.data) {
+                const oldData = layer.data;
+                const newData = new Uint16Array(newW * newH).fill(TRANSPARENT_COLOR);
 
-            const oldData = layer.data;
-            const newData = new Uint16Array(newW * newH).fill(TRANSPARENT_COLOR); // Fill with transparent
+                for (let y = 0; y < oldH; y++) {
+                    for (let x = 0; x < oldW; x++) {
+                        const nx = x + offX;
+                        const ny = y + offY;
 
-            for (let y = 0; y < oldH; y++) {
-                for (let x = 0; x < oldW; x++) {
-                    const nx = x + offX;
-                    const ny = y + offY;
-
-                    if (nx >= 0 && nx < newW && ny >= 0 && ny < newH) {
-                        newData[ny * newW + nx] = oldData[y * oldW + x];
+                        if (nx >= 0 && nx < newW && ny >= 0 && ny < newH) {
+                            newData[ny * newW + nx] = oldData[y * oldW + x];
+                        }
                     }
                 }
-            }
 
-            layer.data = newData;
-            layer.width = newW;
-            layer.height = newH;
+                layer.data = newData;
+                layer.width = newW;
+                layer.height = newH;
+            }
+            const children = layer.layers || layer.children;
+            if (children) resizeCanvasNodes(children);
         });
-        frame._v = (frame._v || 0) + 1; // Increment version
+    };
+
+    state.frames.forEach(frame => {
+        frame.width = newW;
+        frame.height = newH;
+        resizeCanvasNodes(frame.layers);
+        frame._v = (frame._v || 0) + 1;
     });
 
     if (state.selection) {
         state.selection = null;
     }
+    state.floatingSelection = null;
+
+    pushHistory("all");
 
     updateCanvasSize();
     renderCanvas();
@@ -851,12 +863,13 @@ export function resizeCanvasOffsets(top, bottom, left, right) {
     const newH = oldH + top + bottom;
 
     if (newW <= 0 || newH <= 0) {
-        alert("Resulting canvas size must be positive.");
+        alert(t('msg_canvas_size_positive'));
         return;
     }
 
-    // Snapshot BEFORE any mutations so undo can restore the original state
-    pushHistory("all");
+    if (state.floatingSelection) {
+        commitSelection(true);
+    }
 
     state.canvasW = newW;
     state.canvasH = newH;
@@ -867,42 +880,50 @@ export function resizeCanvasOffsets(top, bottom, left, right) {
     const offX = left;
     const offY = top;
 
-    state.frames.forEach(frame => {
-        frame.width = newW;
-        frame.height = newH;
-
-        frame.layers.forEach(layer => {
+    const resizeOffsetNodes = (nodes) => {
+        nodes.forEach(layer => {
             if (layer.type === 'external_shp') {
-                // Preserve data and dimensions, just shift the position.
                 layer.x = (layer.x || 0) + offX;
                 layer.y = (layer.y || 0) + offY;
                 return;
             }
+            if (layer.data) {
+                const oldData = layer.data;
+                const newData = new Uint16Array(newW * newH).fill(TRANSPARENT_COLOR);
 
-            const oldData = layer.data;
-            const newData = new Uint16Array(newW * newH).fill(TRANSPARENT_COLOR);
+                for (let y = 0; y < oldH; y++) {
+                    for (let x = 0; x < oldW; x++) {
+                        const nx = x + offX;
+                        const ny = y + offY;
 
-            for (let y = 0; y < oldH; y++) {
-                for (let x = 0; x < oldW; x++) {
-                    const nx = x + offX;
-                    const ny = y + offY;
-
-                    if (nx >= 0 && nx < newW && ny >= 0 && ny < newH) {
-                        newData[ny * newW + nx] = oldData[y * oldW + x];
+                        if (nx >= 0 && nx < newW && ny >= 0 && ny < newH) {
+                            newData[ny * newW + nx] = oldData[y * oldW + x];
+                        }
                     }
                 }
-            }
 
-            layer.data = newData;
-            layer.width = newW;
-            layer.height = newH;
+                layer.data = newData;
+                layer.width = newW;
+                layer.height = newH;
+            }
+            const children = layer.layers || layer.children;
+            if (children) resizeOffsetNodes(children);
         });
-        frame._v = (frame._v || 0) + 1; // Increment version
+    };
+
+    state.frames.forEach(frame => {
+        frame.width = newW;
+        frame.height = newH;
+        resizeOffsetNodes(frame.layers);
+        frame._v = (frame._v || 0) + 1;
     });
 
     if (state.selection) {
         state.selection = null;
     }
+    state.floatingSelection = null;
+
+    pushHistory("all");
 
     updateCanvasSize();
     renderCanvas();

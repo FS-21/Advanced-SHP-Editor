@@ -44,7 +44,14 @@ export function renderHistory() {
             if (i === state.historyPtr) return;
             const crossedPalConv = didCrossPaletteConversion(state.historyPtr, i);
             state.historyPtr = i;
+            state._nudgeHistoryPtr = -1;
             restoreHistory(state.history[i], crossedPalConv);
+            state.hasChanges = (state.historyPtr !== state.savedHistoryPtr);
+            if (state.activeTabIndex >= 0 && state.tabs && state.tabs[state.activeTabIndex]) {
+                state.tabs[state.activeTabIndex].hasChanges = state.hasChanges;
+            }
+            if (window.renderTabs) window.renderTabs();
+            if (hook_updateUIState) hook_updateUIState();
         };
         elements.historyList.appendChild(el);
     });
@@ -174,24 +181,14 @@ export function cloneLayerNode(node) {
 }
 
 /**
- * Resets the undo/redo history to a single "fresh open" entry. Use this
- * after loading a new file (Open, Open Recent, drag&drop, Import). It
- * prevents the user from Ctrl+Z-ing the file away — the newly opened
- * document is the only history entry, and it is marked as the saved state.
+ * Build a fresh deep-cloned history snapshot from a state-like object or Tab.
  */
-export function resetHistoryForFreshOpen() {
-    clearThumbCaches();
-    // Truncate any pending redo entries, then push the current state as the
-    // only history entry.
-    if (state.historyPtr < state.history.length - 1) {
-        state.history = state.history.slice(0, state.historyPtr + 1);
-    }
-
-    // Build a fresh snapshot of the current state.
-    state.frames.forEach(f => {
+export function buildFreshHistorySnapshot(target) {
+    if (!target || !Array.isArray(target.frames)) return null;
+    target.frames.forEach(f => {
         if (!f.id) f.id = Math.random().toString(36).substr(2, 9);
     });
-    const framesSnapshot = state.frames.map((f) => {
+    const framesSnapshot = target.frames.map((f) => {
         const newV = (f._v || 0) + 1;
         f._v = newV;
         return {
@@ -207,45 +204,75 @@ export function resetHistoryForFreshOpen() {
     });
 
     let selectionSnapshot = null;
-    if (state.selection) {
-        selectionSnapshot = { ...state.selection };
-        if (state.selection.maskData) {
-            selectionSnapshot.maskData = new Uint8Array(state.selection.maskData);
+    if (target.selection) {
+        selectionSnapshot = { ...target.selection };
+        if (target.selection.maskData) {
+            selectionSnapshot.maskData = new Uint8Array(target.selection.maskData);
         }
     }
 
     let floatingSnapshot = null;
-    if (state.floatingSelection) {
-        floatingSnapshot = { ...state.floatingSelection };
-        if (state.floatingSelection.data) {
-            floatingSnapshot.data = state.floatingSelection.data.slice();
+    if (target.floatingSelection) {
+        floatingSnapshot = { ...target.floatingSelection };
+        if (target.floatingSelection.data) {
+            floatingSnapshot.data = target.floatingSelection.data.slice();
         }
-        if (state.floatingSelection.maskData) {
-            floatingSnapshot.maskData = new Uint8Array(state.floatingSelection.maskData);
+        if (target.floatingSelection.maskData) {
+            floatingSnapshot.maskData = new Uint8Array(target.floatingSelection.maskData);
         }
-        if (state.floatingSelection.originalData) {
-            floatingSnapshot.originalData = state.floatingSelection.originalData.slice();
+        if (target.floatingSelection.originalData) {
+            floatingSnapshot.originalData = target.floatingSelection.originalData.slice();
         }
-        if (state.floatingSelection.originalMaskData) {
-            floatingSnapshot.originalMaskData = new Uint8Array(state.floatingSelection.originalMaskData);
+        if (target.floatingSelection.originalMaskData) {
+            floatingSnapshot.originalMaskData = new Uint8Array(target.floatingSelection.originalMaskData);
         }
     }
 
-    state.history = [{
+    const pal = Array.isArray(target.palette) ? target.palette.map(c => c ? { ...c } : null) : [];
+    return {
         frames: framesSnapshot,
         selection: selectionSnapshot,
         floatingSelection: floatingSnapshot,
-        canvasW: state.canvasW,
-        canvasH: state.canvasH,
-        activeLayerId: state.activeLayerId,
-        currentFrameIdx: state.currentFrameIdx,
-        tmpFullZPreviewActive: !!state.tmpFullZPreviewActive,
-        palette: state.palette.map(c => c ? { ...c } : null),
-        appliedPaletteId: state.appliedPaletteId || null
-    }];
-    state.historyPtr = 0;
-    state.savedHistoryPtr = 0;
+        canvasW: target.canvasW,
+        canvasH: target.canvasH,
+        activeLayerId: target.activeLayerId,
+        currentFrameIdx: target.currentFrameIdx,
+        tmpFullZPreviewActive: !!target.tmpFullZPreviewActive,
+        palette: pal,
+        appliedPaletteId: target.appliedPaletteId || null
+    };
+}
+
+/**
+ * Initialize a freshly populated background Tab with a clean initial history snapshot.
+ */
+export function initTabFreshHistory(tab) {
+    const snap = buildFreshHistorySnapshot(tab);
+    if (!snap) return;
+    tab.history = [snap];
+    tab.historyPtr = 0;
+    tab.savedHistoryPtr = 0;
+    tab.hasChanges = false;
+}
+
+/**
+ * Resets the undo/redo history to a single "fresh open" entry. Use this
+ * after loading a new file (Open, Open Recent, drag&drop, Import). It
+ * prevents the user from Ctrl+Z-ing the file away — the newly opened
+ * document is the only history entry, and it is marked as the saved state.
+ */
+export function resetHistoryForFreshOpen() {
+    clearThumbCaches();
+    state._nudgeHistoryPtr = -1;
+    const snap = buildFreshHistorySnapshot(state);
+    state.history = snap ? [snap] : [];
+    state.historyPtr = snap ? 0 : -1;
+    state.savedHistoryPtr = snap ? 0 : -1;
     state.hasChanges = false;
+    if (state.activeTabIndex >= 0 && state.tabs && state.tabs[state.activeTabIndex]) {
+        state.tabs[state.activeTabIndex].hasChanges = false;
+        state.tabs[state.activeTabIndex].savedHistoryPtr = state.savedHistoryPtr;
+    }
 
     if (window.renderTabs) window.renderTabs();
     renderHistory();
@@ -253,10 +280,17 @@ export function resetHistoryForFreshOpen() {
 }
 
 
-export function pushHistory(modifiedFrameIndices = null) {
+export function pushHistory(modifiedFrameIndices = null, options = null) {
     clearThumbCaches();
+    const replaceTop = Boolean(options && options.replaceTop && state.historyPtr >= 0 && state.historyPtr === state.history.length - 1);
+    if (!replaceTop) {
+        state._nudgeHistoryPtr = -1;
+    }
     if (state.historyPtr < state.history.length - 1) {
         state.history = state.history.slice(0, state.historyPtr + 1);
+        if (state.savedHistoryPtr > state.historyPtr) {
+            state.savedHistoryPtr = -1;
+        }
     }
 
     // Special case for selection-only history points
@@ -264,7 +298,9 @@ export function pushHistory(modifiedFrameIndices = null) {
         Array.isArray(modifiedFrameIndices) &&
         modifiedFrameIndices.length === 0;
 
-    const prevSnapshot = state.historyPtr >= 0 ? state.history[state.historyPtr] : null;
+    const prevSnapshot = replaceTop
+        ? (state.historyPtr > 0 ? state.history[state.historyPtr - 1] : null)
+        : (state.historyPtr >= 0 ? state.history[state.historyPtr] : null);
 
     // Optimization: Skip if no change vs previous state (to avoid duplicate selection points)
     if (prevSnapshot && isSelectionOnly) {
@@ -386,18 +422,27 @@ export function pushHistory(modifiedFrameIndices = null) {
         }
     }
 
-    state.history.push({
+    const entry = {
         frames: framesSnapshot,
         selection: selectionSnapshot,
         floatingSelection: floatingSnapshot,
         canvasW: state.canvasW,
         canvasH: state.canvasH,
-        activeLayerId: state.activeLayerId, // Save so undo restores the correct active layer
-        currentFrameIdx: state.currentFrameIdx, // Save the active frame
-        tmpFullZPreviewActive: !!state.tmpFullZPreviewActive, // Save whether Full Z Preview is active
-        palette: state.palette.map(c => c ? { ...c } : null), // Snapshot the current palette
+        activeLayerId: state.activeLayerId,
+        currentFrameIdx: state.currentFrameIdx,
+        tmpFullZPreviewActive: !!state.tmpFullZPreviewActive,
+        palette: state.palette.map(c => c ? { ...c } : null),
         appliedPaletteId: state.appliedPaletteId || null
-    });
+    };
+
+    if (replaceTop) {
+        state.history[state.historyPtr] = entry;
+        if (state.savedHistoryPtr === state.historyPtr) {
+            state.savedHistoryPtr = -1;
+        }
+    } else {
+        state.history.push(entry);
+    }
 
     // Dynamic history limit based on project size to prevent excessive memory usage
     const projectSize = state.frames.length * state.canvasW * state.canvasH;
@@ -421,13 +466,14 @@ export function pushHistory(modifiedFrameIndices = null) {
     state.historyPtr = state.history.length - 1;
 
     // Update "hasChanges" and Tab visual state
-    // Don't mark as dirty for non-modifying operations (selection/navigation/reorder)
-    const isNonModifying = (modifiedFrameIndices === 'reorder') ||
-        (Array.isArray(modifiedFrameIndices) && modifiedFrameIndices.length === 0);
+    // Don't mark as dirty for selection-only history entries
+    const isNonModifying = Array.isArray(modifiedFrameIndices) && modifiedFrameIndices.length === 0;
     if (!isNonModifying) {
         const wasChanged = state.hasChanges;
         state.hasChanges = (state.historyPtr !== state.savedHistoryPtr);
-
+        if (state.activeTabIndex >= 0 && state.tabs && state.tabs[state.activeTabIndex]) {
+            state.tabs[state.activeTabIndex].hasChanges = state.hasChanges;
+        }
         if (wasChanged !== state.hasChanges) {
             if (window.renderTabs) window.renderTabs();
         }
@@ -441,10 +487,14 @@ export function undo() {
     if (state.historyPtr > 0 && state.historyPtr < state.history.length) {
         const crossedPalConv = didCrossPaletteConversion(state.historyPtr, state.historyPtr - 1);
         state.historyPtr--;
+        state._nudgeHistoryPtr = -1;
         restoreHistory(state.history[state.historyPtr], crossedPalConv);
 
         // Update dirty flag
         state.hasChanges = (state.historyPtr !== state.savedHistoryPtr);
+        if (state.activeTabIndex >= 0 && state.tabs && state.tabs[state.activeTabIndex]) {
+            state.tabs[state.activeTabIndex].hasChanges = state.hasChanges;
+        }
         if (window.renderTabs) window.renderTabs();
 
         if (hook_updateUIState) hook_updateUIState();
@@ -455,12 +505,16 @@ export function redo() {
     if (state.historyPtr >= 0 && state.historyPtr < state.history.length - 1) {
         const crossedPalConv = didCrossPaletteConversion(state.historyPtr, state.historyPtr + 1);
         state.historyPtr++;
+        state._nudgeHistoryPtr = -1;
         restoreHistory(state.history[state.historyPtr], crossedPalConv);
-        
+
         // Update dirty flag
         state.hasChanges = (state.historyPtr !== state.savedHistoryPtr);
+        if (state.activeTabIndex >= 0 && state.tabs && state.tabs[state.activeTabIndex]) {
+            state.tabs[state.activeTabIndex].hasChanges = state.hasChanges;
+        }
         if (window.renderTabs) window.renderTabs();
-        
+
         if (hook_updateUIState) hook_updateUIState();
     }
 }

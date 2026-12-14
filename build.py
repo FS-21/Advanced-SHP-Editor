@@ -41,6 +41,7 @@ JS_ORDER = [
     'shp_td_ra_format.js',
     'shp_format.js',
     'tmp_format.js',
+    'hotkeys.js',
     'history.js',
     'utils.js',
     'preview_window.js',

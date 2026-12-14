@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>const APP_VERSION = 'v4.2.4';</script>
+    <script>const APP_VERSION = 'v4.2.5';</script>
     <script>
         // Apply the saved splash preference before first paint to avoid a flash.
         try {
@@ -313,11 +313,11 @@
                     <div class="menu-dropdown">
                         <div id="menuNew" class="menu-action" data-i18n-title="tt_menu_new">
                             <span class="menu-icon icon-new"></span><span data-i18n="menu_new">New SHP</span><span
-                                class="shortcut">Ctrl+N</span>
+                                class="shortcut" data-shortcut-action="file_new">Ctrl+N</span>
                         </div>
                         <div id="menuOpen" class="menu-action" data-i18n-title="tt_menu_open">
                             <span class="menu-icon icon-open"></span><span data-i18n="menu_open">Open SHP...</span><span
-                                class="shortcut">Ctrl+O</span>
+                                class="shortcut" data-shortcut-action="file_open">Ctrl+O</span>
                         </div>
                         <div id="menuOpenTmp" class="menu-action" data-i18n-title="tt_menu_open_tmp">
                             <span class="menu-icon icon-open"></span><span data-i18n="menu_open_tmp">Open TMP...</span>
@@ -335,15 +335,15 @@
                         <div class="menu-divider"></div>
                         <div id="menuSave" class="menu-action" data-i18n-title="tt_menu_save">
                             <span class="menu-icon icon-save"></span><span data-i18n="menu_save">Save</span><span
-                                class="shortcut">Ctrl+S</span>
+                                class="shortcut" data-shortcut-action="file_save">Ctrl+S</span>
                         </div>
                         <div id="menuSaveAs" class="menu-action" data-i18n-title="tt_menu_save_as">
                             <span class="menu-icon icon-save-as"></span><span data-i18n="menu_save_as">Save
-                                as...</span><span class="shortcut">Ctrl+Shift+S</span>
+                                as...</span><span class="shortcut" data-shortcut-action="file_save_as">Ctrl+Shift+S</span>
                         </div>
                         <div id="menuSaveAll" class="menu-action" data-i18n-title="tt_menu_save_all" style="display: none;">
                             <span class="menu-icon icon-save-all"></span><span data-i18n="menu_save_all">Save
-                                All</span><span class="shortcut">Ctrl+Alt+S</span>
+                                All</span><span class="shortcut" data-shortcut-action="file_save_all">Ctrl+Alt+S</span>
                         </div>
                         <div class="menu-item-submenu" id="menuItemExportShp">
                             <div id="triggerExport" class="menu-action submenu-trigger">
@@ -424,7 +424,8 @@
                             <span class="menu-icon icon-close-all"></span><span data-i18n="menu_close_all">Close All</span>
                         </div>
                         <div id="menuCloseShp" class="menu-action" data-i18n-tooltip="tt_menu_close">
-                            <span class="menu-icon icon-close-shp"></span><span data-i18n="menu_close">Close SHP</span>
+                            <span class="menu-icon icon-close-shp"></span><span data-i18n="menu_close">Close SHP</span><span
+                                class="shortcut" data-shortcut-action="file_close_tab">Ctrl+W</span>
                         </div>
                     </div>
                 </div>
@@ -434,20 +435,20 @@
                     <div class="menu-dropdown">
                         <div id="menuUndo" class="menu-action" data-i18n-title="tt_menu_undo">
                             <span class="menu-icon icon-undo"></span><span data-i18n="menu_undo">Undo</span><span
-                                class="shortcut">Ctrl+Z</span>
+                                class="shortcut" data-shortcut-action="edit_undo">Ctrl+Z</span>
                         </div>
                         <div id="menuRedo" class="menu-action" data-i18n-title="tt_menu_redo">
                             <span class="menu-icon icon-redo"></span><span data-i18n="menu_redo">Redo</span><span
-                                class="shortcut">Ctrl+Y</span>
+                                class="shortcut" data-shortcut-action="edit_redo">Ctrl+Y</span>
                         </div>
                         <div class="menu-divider"></div>
                         <div id="menuCut" class="menu-action" data-i18n-title="tt_menu_cut">
                             <span class="menu-icon icon-cut"></span><span data-i18n="menu_cut">Cut</span><span
-                                class="shortcut">Ctrl+X</span>
+                                class="shortcut" data-shortcut-action="edit_cut">Ctrl+X</span>
                         </div>
                         <div id="menuCopy" class="menu-action" data-i18n-title="tt_menu_copy">
                             <span class="menu-icon icon-copy"></span><span data-i18n="menu_copy">Copy</span><span
-                                class="shortcut">Ctrl+C</span>
+                                class="shortcut" data-shortcut-action="edit_copy">Ctrl+C</span>
                         </div>
                         <div class="menu-item-submenu">
                             <div id="triggerPaste" class="menu-action submenu-trigger" data-i18n-title="tt_menu_paste">
@@ -457,49 +458,50 @@
                             <div class="menu-dropdown submenu">
                                 <div id="menuPasteActive" class="menu-action" data-i18n-title="tt_menu_paste_active">
                                     <span data-i18n="menu_paste_active">To
-                                        Active Layer</span><span class="shortcut">Ctrl+V</span>
+                                        Active Layer</span><span class="shortcut" data-shortcut-action="edit_paste_active">Ctrl+V</span>
                                 </div>
                                 <div id="menuPasteNewLayer" class="menu-action"
                                     data-i18n-title="tt_menu_paste_new_layer"><span data-i18n="menu_paste_new_layer">To
-                                        New Layer (Top)</span><span class="shortcut">Ctrl+Shift+V</span></div>
+                                        New Layer (Top)</span><span class="shortcut" data-shortcut-action="edit_paste_top">Ctrl+Shift+V</span></div>
                                 <div id="menuPasteNewLayerRange" class="menu-action"
                                     data-i18n-title="tt_menu_paste_new_layer_range"><span data-i18n="menu_paste_new_layer_range">To
                                         New Layer (Top) in range...</span></div>
                                 <div id="menuPasteNewLayerBottom" class="menu-action"
                                     data-i18n-title="tt_menu_paste_new_layer_bottom"><span data-i18n="menu_paste_new_layer_bottom">To
-                                        New Layer (Bottom)</span><span class="shortcut">Ctrl+Alt+Shift+V</span></div>
+                                        New Layer (Bottom)</span><span class="shortcut" data-shortcut-action="edit_paste_bottom">Ctrl+Alt+Shift+V</span></div>
                                 <div id="menuPasteNewLayerBottomRange" class="menu-action"
                                     data-i18n-title="tt_menu_paste_new_layer_bottom_range"><span data-i18n="menu_paste_new_layer_bottom_range">To
                                         New Layer (Bottom) in range...</span></div>
                                 <div id="menuPasteNewFrame" class="menu-action"
                                     data-i18n-title="tt_menu_paste_new_frame"><span data-i18n="menu_paste_new_frame">As
-                                        New Frame</span><span class="shortcut">Ctrl+Alt+V</span></div>
+                                        New Frame</span><span class="shortcut" data-shortcut-action="edit_paste_frame">Ctrl+Alt+V</span></div>
                             </div>
                         </div>
                         <div class="menu-divider"></div>
                         <div id="menuFill" class="menu-action" data-i18n-title="tt_menu_fill">
                             <span class="menu-icon icon-fill"></span><span data-i18n="menu_fill">Fill
-                                Selection</span><span class="shortcut">Backspace</span>
+                                Selection</span><span class="shortcut" data-shortcut-action="edit_fill">Backspace</span>
                         </div>
                         <div id="menuDelete" class="menu-action" data-i18n-title="tt_menu_delete">
                             <span class="menu-icon icon-delete"></span><span data-i18n="menu_delete">Delete
-                                Selection</span><span class="shortcut">Del</span>
+                                Selection</span><span class="shortcut" data-shortcut-action="edit_delete">Del</span>
                         </div>
                         <div id="menuSelectAll" class="menu-action" data-i18n-title="tt_menu_select_all">
                             <span class="menu-icon icon-select-all"></span><span data-i18n="menu_select_all">Select
-                                All</span><span class="shortcut">Ctrl+A</span>
+                                All</span><span class="shortcut" data-shortcut-action="edit_select_all">Ctrl+A</span>
                         </div>
                         <div id="menuDeselect" class="menu-action" data-i18n-title="tt_menu_deselect">
                             <span class="menu-icon icon-deselect"></span><span
-                                data-i18n="menu_deselect">Deselect</span><span class="shortcut">Ctrl+D</span>
+                                data-i18n="menu_deselect">Deselect</span><span class="shortcut" data-shortcut-action="edit_deselect">Ctrl+D</span>
                         </div>
                         <div id="menuInvertSelection" class="menu-action" data-i18n-title="tt_menu_invert_sel">
                             <span class="menu-icon icon-invert"></span><span data-i18n="menu_invert_sel">Invert
-                                Selection</span><span class="shortcut">Ctrl+I</span>
+                                Selection</span><span class="shortcut" data-shortcut-action="edit_invert_sel">Ctrl+I</span>
                         </div>
                         <div id="menuPreferencesDivider" class="menu-divider"></div>
                         <div id="menuPreferences" class="menu-action" data-i18n-title="tt_menu_preferences">
-                            <span class="menu-icon icon-preferences"></span><span data-i18n="menu_preferences">Preferences...</span>
+                            <span class="menu-icon icon-preferences"></span><span data-i18n="menu_preferences">Preferences...</span><span
+                                class="shortcut" data-shortcut-action="edit_preferences">Ctrl+,</span>
                         </div>
                     </div>
                 </div>
@@ -617,29 +619,29 @@
                     <div class="menu-dropdown">
                         <div id="menuZoomIn" class="menu-action" data-i18n-title="tt_menu_zoom_in">
                             <span class="menu-icon icon-zoom-in"></span><span data-i18n="menu_zoom_in">Zoom
-                                In</span><span class="shortcut">Ctrl++</span>
+                                In</span><span class="shortcut" data-shortcut-action="view_zoom_in">Ctrl++</span>
                         </div>
                         <div id="menuZoomOut" class="menu-action" data-i18n-title="tt_menu_zoom_out">
                             <span class="menu-icon icon-zoom-out"></span><span data-i18n="menu_zoom_out">Zoom
-                                Out</span><span class="shortcut">Ctrl+-</span>
+                                Out</span><span class="shortcut" data-shortcut-action="view_zoom_out">Ctrl+-</span>
                         </div>
                         <div id="menuZoomToSelection" class="menu-action" data-i18n-title="tt_menu_zoom_sel">
                             <span class="menu-icon icon-zoom-sel"></span><span data-i18n="menu_zoom_sel">Zoom to
-                                Selection</span><span class="shortcut">Ctrl+B</span>
+                                Selection</span><span class="shortcut" data-shortcut-action="view_zoom_sel">Ctrl+B</span>
                         </div>
                         <div id="menuZoom100" class="menu-action" data-i18n-title="tt_menu_zoom_100">
                             <span class="menu-icon icon-zoom-100"></span><span data-i18n="menu_zoom_100">Restore Zoom
-                                (100%)</span><span class="shortcut">Ctrl+1</span>
+                                (100%)</span><span class="shortcut" data-shortcut-action="view_zoom_100">Ctrl+1</span>
                         </div>
                         <div id="menuShowCenter" class="menu-action" data-i18n-title="tt_menu_show_center">
                             <span class="menu-icon icon-center"></span><span data-i18n="menu_show_center">Show
-                                Center</span><span class="shortcut">Ctrl+0</span>
+                                Center</span><span class="shortcut" data-shortcut-action="view_show_center">Ctrl+0</span>
                         </div>
                         <div id="menuPreview" class="menu-action" data-i18n-title="tt_menu_preview">
                             <span class="menu-icon"
                                 style="font-size: 10px; display: flex; align-items: center; justify-content: center; filter: none !important;">▶</span><span
                                 data-i18n="menu_preview_anim">Preview
-                                Animation...</span><span class="shortcut">Alt+Q</span>
+                                Animation...</span><span class="shortcut" data-shortcut-action="view_preview">Alt+Q</span>
                         </div>
                         <div id="menuAlphaImageMode" class="menu-action" data-i18n-title="tt_menu_alpha_mode">
                             <span class="menu-icon"
@@ -667,10 +669,10 @@
                                 <div id="menuGridShowNone" class="menu-action" data-i18n-title="tt_menu_grid_none"><span
                                         data-i18n="menu_grid_none">None</span></div>
                                 <div id="menuGridShowLight" class="menu-action" data-i18n-title="tt_menu_grid_light">
-                                    <span data-i18n="menu_grid_light">Light</span><span class="shortcut">Ctrl+L</span>
+                                    <span data-i18n="menu_grid_light">Light</span><span class="shortcut" data-shortcut-action="view_grid_light">Ctrl+L</span>
                                 </div>
                                 <div id="menuGridShowDark" class="menu-action" data-i18n-title="tt_menu_grid_dark"><span
-                                        data-i18n="menu_grid_dark">Dark</span><span class="shortcut">Ctrl+Alt+L</span>
+                                        data-i18n="menu_grid_dark">Dark</span><span class="shortcut" data-shortcut-action="view_grid_dark">Ctrl+Alt+L</span>
                                 </div>
                             </div>
                         </div>
@@ -736,16 +738,16 @@
                     <div class="menu-dropdown">
                         <div id="menuCropSelection" class="menu-action" data-i18n-title="tt_menu_crop">
                             <span class="menu-icon icon-crop"></span><span data-i18n="menu_crop">Crop to
-                                Selection</span><span class="shortcut">Ctrl+Shift+X</span>
+                                Selection</span><span class="shortcut" data-shortcut-action="img_crop">Ctrl+Shift+X</span>
                         </div>
                         <div id="menuResizeImage" class="menu-action" data-i18n-title="tt_menu_resize_img">
                             <span class="menu-icon icon-resize-img"></span><span data-i18n="menu_resize_img">Resize
-                                Image...</span><span class="shortcut">Ctrl+R</span>
+                                Image...</span><span class="shortcut" data-shortcut-action="img_resize">Ctrl+R</span>
                         </div>
                         <div id="menuResizeCanvasUnified" class="menu-action" data-i18n-title="tt_menu_resize_canvas">
                             <span class="menu-icon icon-resize-canvas"></span><span
                                 data-i18n="menu_resize_canvas">Resize Canvas...</span><span
-                                class="shortcut">Ctrl+Shift+R</span>
+                                class="shortcut" data-shortcut-action="img_resize_canvas">Ctrl+Shift+R</span>
                         </div>
                         <div class="menu-divider"></div>
 
@@ -800,7 +802,7 @@
                         <div class="menu-item-submenu">
                             <div id="triggerRot90CW" class="menu-action submenu-trigger">
                                 <span class="menu-icon icon-rot-cw"></span><span data-i18n="menu_rot_90_cw">Rotate 90°
-                                    CW</span><span class="shortcut">Ctrl+H</span><span class="arrow">▶</span>
+                                    CW</span><span class="shortcut" data-shortcut-action="img_rot_cw">Ctrl+H</span><span class="arrow">▶</span>
                             </div>
                             <div class="menu-dropdown submenu">
                                 <div id="menuRot90CWSel" class="menu-action" data-i18n-title="tt_menu_rot_90_cw_sel">
@@ -822,7 +824,7 @@
                         <div class="menu-item-submenu">
                             <div id="triggerRot90CCW" class="menu-action submenu-trigger">
                                 <span class="menu-icon icon-rot-ccw"></span><span data-i18n="menu_rot_90_ccw">Rotate 90°
-                                    CCW</span><span class="shortcut">Ctrl+G</span><span class="arrow">▶</span>
+                                    CCW</span><span class="shortcut" data-shortcut-action="img_rot_ccw">Ctrl+G</span><span class="arrow">▶</span>
                             </div>
                             <div class="menu-dropdown submenu">
                                 <div id="menuRot90CCWSel" class="menu-action" data-i18n-title="tt_menu_rot_90_ccw_sel">
@@ -849,7 +851,7 @@
                             <div id="triggerFlatten" class="menu-action submenu-trigger">
                                 <span class="menu-icon icon-flatten"></span><span
                                     data-i18n="menu_flatten">Flatten</span><span
-                                    class="shortcut">Ctrl+Shift+F</span><span class="arrow">▶</span>
+                                    class="shortcut" data-shortcut-action="img_flatten">Ctrl+Shift+F</span><span class="arrow">▶</span>
                             </div>
                             <div class="menu-dropdown submenu">
                                 <div id="menuMergeDown" class="menu-action" data-i18n-title="tt_menu_merge_down"><span
@@ -873,7 +875,7 @@
                     <div class="menu-dropdown">
                         <div id="menuFixShadows" class="menu-action" data-i18n-title="tt_menu_fix_shadows">
                             <span class="menu-icon icon-fix-shadows"></span><span data-i18n="menu_fix_shadows">Fix
-                                Shadows</span><span class="shortcut">Alt+I</span>
+                                Shadows</span><span class="shortcut" data-shortcut-action="tool_fix_shadows">Alt+I</span>
                         </div>
                         <div id="menuRemoveUselessShadowPixels" class="menu-action"
                             data-i18n-title="tt_menu_remove_shadow_pixels">
@@ -3073,32 +3075,39 @@
 
     <dialog id="choiceDialog" class="dialog-modal"
         style="width: fit-content; min-width: 450px; max-width: 95vw; padding: 20px; text-align: center; background: #1a202c; border: 1px solid var(--accent); box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-        <h3 id="choiceTitle"
+        <h3 id="choiceTitle" data-i18n="dlg_choice_title"
             style="color: var(--accent); margin-bottom: 10px; font-size: 14px; letter-spacing: 1px; font-family: monospace;">
             CHOOSE OPTION</h3>
         <p id="choiceMessage"
             style="font-size: 13px; color: #fff; margin-bottom: 25px; line-height: 1.4; font-family: monospace;">
         </p>
         <div class="dialog-footer" style="justify-content: center; gap: 15px; margin-top: 0;">
-            <button id="btnChoice1" class="btn" style="padding: 8px 15px; flex: 1;">OPTION 1</button>
-            <button id="btnChoice2" class="btn btn-primary" style="padding: 8px 15px; flex: 1;">OPTION
-                2</button>
-            <button id="btnChoiceCancel" class="btn-cancel" style="padding: 8px 15px; flex: 1;">CANCEL</button>
+            <button id="btnChoice1" class="btn" style="padding: 8px 15px; flex: 1;" data-i18n="btn_choice_option1">OPTION 1</button>
+            <button id="btnChoice2" class="btn btn-primary" style="padding: 8px 15px; flex: 1;" data-i18n="btn_choice_option2">OPTION 2</button>
+            <button id="btnChoiceCancel" class="btn-cancel" style="padding: 8px 15px; flex: 1;" data-i18n="btn_cancel">CANCEL</button>
         </div>
     </dialog>
 
     <!-- Desktop Preferences Dialog (Tauri Native) -->
     <dialog id="preferencesDialog" class="dialog-modal"
-        style="width: 720px; min-width: 500px; max-width: 95vw; padding: 24px; text-align: left; background: #141722; border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0,0,0,0.8); border-radius: 8px;">
+        style="width: 760px; min-width: 520px; max-width: 95vw; padding: 24px; text-align: left; background: #141722; border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0,0,0,0.8); border-radius: 8px;">
         <h3 id="prefDialogTitle"
             style="color: var(--accent); margin-bottom: 6px; font-size: 16px; letter-spacing: 1px; font-family: monospace; display: flex; align-items: center; gap: 10px;"
             data-i18n="dlg_preferences_title">
             <span style="font-size:18px;">⚙️</span> PREFERENCES</h3>
-        <p style="font-size: 12px; color: #a0aec0; margin-bottom: 18px; line-height: 1.5; font-family: monospace;"
+        <p style="font-size: 12px; color: #a0aec0; margin-bottom: 14px; line-height: 1.5; font-family: monospace;"
             data-i18n="lbl_pref_desc">
             Configure desktop integration, file associations, and editor default settings.
         </p>
 
+        <!-- Preferences Tabs -->
+        <div class="pref-tabs" role="tablist">
+            <button type="button" id="prefTabBtnGeneral" class="pref-tab-btn active" data-pref-tab="general" data-i18n="pref_tab_general">General</button>
+            <button type="button" id="prefTabBtnHotkeys" class="pref-tab-btn" data-pref-tab="hotkeys" data-i18n="pref_tab_hotkeys">Keyboard Shortcuts</button>
+        </div>
+
+        <!-- Tab Panel: General -->
+        <div id="prefTabPanelGeneral" class="pref-tab-panel active">
         <!-- Section: File Associations -->
         <div id="prefAssociationsSection" style="margin-bottom: 18px; background: #1a202c; padding: 16px 18px; border-radius: 6px; border: 1px solid #2d3748;">
             <div style="font-family: monospace; font-size: 13px; color: #cbd5e0; font-weight: bold; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
@@ -3211,8 +3220,19 @@
                 </label>
             </div>
         </div>
+        </div>
 
-        <div class="dialog-footer" style="justify-content: flex-end; gap: 12px; margin-top: 0;">
+        <!-- Tab Panel: Keyboard Shortcuts -->
+        <div id="prefTabPanelHotkeys" class="pref-tab-panel">
+            <div class="hk-toolbar">
+                <input type="text" id="inpHotkeySearch" class="input-dark hk-search-input" data-i18n-placeholder="hk_search_placeholder" placeholder="Search shortcuts...">
+                <button type="button" id="btnHotkeysResetAll" class="btn btn-cancel hk-reset-all-btn" data-i18n="hk_btn_reset_all">Reset All to Defaults</button>
+            </div>
+            <div id="hkStatusBanner" class="hk-status-banner" style="display:none;"></div>
+            <div id="hotkeysTableContainer" class="hk-table-container"></div>
+        </div>
+
+        <div class="dialog-footer" style="justify-content: flex-end; gap: 12px; margin-top: 14px;">
             <button id="btnClosePreferences" class="btn-download" style="padding: 8px 28px; min-width: 110px; font-weight: bold; letter-spacing: 0.5px;" data-i18n="btn_save_preferences">
                 CLOSE
             </button>
@@ -3233,7 +3253,7 @@
                     <h3 style="color: var(--accent); margin: 0; font-size: 16px; letter-spacing: 1px; font-family: monospace;" data-i18n="dlg_about_title">
                         ABOUT ADVANCED SHP EDITOR
                     </h3>
-                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.4</span>
+                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.5</span>
                 </div>
                 <div style="font-size: 12px; color: #a0aec0; margin-top: 4px; font-family: monospace;" data-i18n="lbl_about_subtitle">
                     A 2D graphics editor &amp; basic Terrain editor for Tiberian Sun &amp; Red Alert 2

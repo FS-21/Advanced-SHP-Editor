@@ -4,6 +4,7 @@ import { elements } from './constants.js';
 import { renderCustomSubmenuNodes, getLib } from './palette_menu.js';
 import { GAME_PALETTES } from './game_palettes.js';
 import { parsePaletteBuffer } from './file_io.js';
+import { t } from './translations.js';
 
 let extShpPalette = new Array(256).fill(null);
 let extShpData = null; // { width, height, frames: [] }
@@ -38,7 +39,7 @@ export function initExternalShpDialog(onConfirm) {
                 if (extShpData) renderExternalFrame(extShpFrameIdx);
                 updateExternalUI();
             } catch (err) {
-                alert("Error loading palette: " + err.message);
+                alert(t('msg_err_loading_palette', { error: err.message }));
             }
             elements.inpExtShpPal.value = '';
         };
@@ -65,7 +66,7 @@ export function initExternalShpDialog(onConfirm) {
                 renderExternalFrame(0);
                 updateExternalUI();
             } catch (err) {
-                alert("Error parsing SHP: " + err.message);
+                alert(t('msg_err_parsing_shp', { error: err.message }));
             }
             elements.inpExtShpFile.value = '';
         };

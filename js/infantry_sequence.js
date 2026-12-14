@@ -697,7 +697,7 @@ export function initSequenceEditor() {
     document.getElementById('seqBtnDeleteSelected').onclick = async () => {
         if (iseq_SelectedIndices.size === 0) return;
         const sorted = [...iseq_SelectedIndices].sort((a, b) => a - b);
-        let msg = '<div style="margin-bottom:10px;">Are you sure you want to delete these ' + iseq_SelectedIndices.size + ' actions?</div>';
+        let msg = '<div style="margin-bottom:10px;">' + t('msg_confirm_delete_actions', { count: iseq_SelectedIndices.size }) + '</div>';
         msg += `<div style="max-height:200px; overflow-y:auto; background:rgba(0,0,0,0.2); padding:8px; border-radius:4px; font-family:monospace; font-size:12px; line-height:1.4;">`;
         for (const idx of sorted) {
             const e = iseq_Entries[idx];
@@ -708,7 +708,7 @@ export function initSequenceEditor() {
         }
         msg += `</div>`;
 
-        if (!await showConfirm('DELETE ACTIONS', msg)) return;
+        if (!await showConfirm(t('dlg_delete_actions_title'), msg)) return;
 
         const sortedForDelete = [...iseq_SelectedIndices].sort((a, b) => b - a);
         sortedForDelete.forEach(idx => iseq_Entries.splice(idx, 1));

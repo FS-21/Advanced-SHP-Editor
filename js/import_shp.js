@@ -5,6 +5,7 @@ import { loadTmpData } from './file_io.js';
 import { saveRecentFile } from './menu_handlers.js';
 import { getActivePaletteId, getLib, findNodeById, updatePaletteSelectorUI } from './palette_menu.js';
 import { isNativeApp, nativeOpenFileDialog, nativeReadFile } from './native_bridge.js';
+import { t } from './translations.js';
 
 let impShpPalette = new Array(256).fill(null);
 let impShpData = null; // { width, height, frames: [] }
@@ -55,7 +56,7 @@ export function initImportShp(onConfirm) {
                     shp_renderImportFrame(0);
                     shp_updateImportUI();
                 } catch (err) {
-                    alert("Error parsing SHP: " + err.message);
+                    alert(t('msg_err_parsing_shp', { error: err.message }));
                 }
             } catch (err) {
                 console.error('[Native Import SHP] Error:', err);
@@ -89,7 +90,7 @@ export function initImportShp(onConfirm) {
                     shp_renderImportFrame(0);
                     shp_updateImportUI();
                 } catch (err) {
-                    alert("Error parsing SHP: " + err.message);
+                    alert(t('msg_err_parsing_shp', { error: err.message }));
                 }
             } catch (err) {
                 // User cancelled the picker
@@ -121,7 +122,7 @@ export function initImportShp(onConfirm) {
                 shp_renderImportFrame(0);
                 shp_updateImportUI();
             } catch (err) {
-                alert("Error parsing file: " + err.message);
+                alert(t('msg_err_parsing_file', { error: err.message }));
             }
             elements.inpImpShpFile.value = '';
         };

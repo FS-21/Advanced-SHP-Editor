@@ -4,7 +4,8 @@ let currentContextTabIndex = -1;
 import { state, Tab, generateId } from './state.js';
 import { updateUIState } from './main.js';
 import { renderCanvas, updateLayersList, renderPalette, updateCanvasSize, renderFramesList, resetFramesList, renderOverlay, showConfirm, showChoice, syncZoomUI, syncStatusCompressionUI, renderReplaceGrid, syncLayerSelection } from './ui.js';
-import { renderHistory } from './history.js';
+import { renderHistory, initTabFreshHistory } from './history.js';
+import { ShpFormat80, ShpTdRaFormat } from './shp_format.js';
 import { handleSaveShp, handleSaveAll, saveTmpData, populateTabWithShpData, populateTabWithTmpData } from './file_io.js';
 import { TmpTsFile } from './tmp_format.js';
 import { t } from './translations.js';
@@ -140,11 +141,13 @@ export function createBackgroundTabForFile(entry, sourceTab = null) {
     tab.savedHistoryPtr = -1;
 
     if (type === 'shp') {
-        const shp = ShpFormat80.parse(buffer);
+        const isTdRa = (typeof ShpTdRaFormat !== 'undefined' && ShpTdRaFormat.isTdRaShp(buffer));
+        const shp = isTdRa ? ShpTdRaFormat.parse(buffer) : ShpFormat80.parse(buffer);
         populateTabWithShpData(tab, shp);
     } else if (type === 'tmp') {
         populateTabWithTmpData(tab, buffer, file.name);
     }
+    initTabFreshHistory(tab);
     return tab;
 }
 

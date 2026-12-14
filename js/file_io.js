@@ -413,11 +413,11 @@ export async function handleSaveShp() {
                 }
                 if (window.renderTabs) window.renderTabs();
                 const filename = filePath.split(/[/\\]/).pop();
-                showPasteNotification(`✅ Saved: ${filename}`, 'success', 2500);
+                showPasteNotification(`✅ ${t('msg_saved_file', { filename })}`, 'success', 2500);
                 return true;
             } catch (err) {
                 console.error('[Native Save] Error writing file:', err);
-                alert(`Error saving file: ${err}`);
+                alert(t('msg_err_saving_file', { error: err }));
                 return false;
             }
         } else {
@@ -446,7 +446,7 @@ export async function handleSaveShp() {
             state.savedHistoryPtr = state.historyPtr;
             state.hasChanges = false;
             if (window.renderTabs) window.renderTabs();
-            showPasteNotification(`✅ Saved: ${filename}`, 'success', 2500);
+            showPasteNotification(`✅ ${t('msg_saved_file', { filename })}`, 'success', 2500);
             return true;
         }
         return false;
@@ -516,11 +516,11 @@ export async function handleSaveAsShp() {
             if (typeof updateCurrentTabName === 'function') updateCurrentTabName(filename);
             if (typeof window.saveRecentFile === 'function') window.saveRecentFile(filename, chosenPath);
             if (window.renderTabs) window.renderTabs();
-            showPasteNotification(`✅ Saved as: ${filename}`, 'success', 2500);
+            showPasteNotification(`✅ ${t('msg_saved_as_file', { filename })}`, 'success', 2500);
             return true;
         } catch (err) {
             console.error('[Native Save As] Error:', err);
-            alert(`Error saving file: ${err}`);
+            alert(t('msg_err_saving_file', { error: err }));
             return false;
         }
     }
@@ -542,7 +542,7 @@ export async function handleSaveAsShp() {
         if (typeof updateCurrentTabName === 'function') updateCurrentTabName(newHandle.name);
         if (typeof window.saveRecentFile === 'function') window.saveRecentFile(newHandle.name, newHandle);
         if (window.renderTabs) window.renderTabs();
-        showPasteNotification(`✅ Saved as: ${newHandle.name}`, 'success', 2500);
+        showPasteNotification(`✅ ${t('msg_saved_as_file', { filename: newHandle.name })}`, 'success', 2500);
         return true;
     }
     return false;
@@ -765,7 +765,8 @@ export async function handleSaveAll() {
                 } catch (dErr) {
                     if (dErr.name !== 'AbortError') {
                         console.error('Save to folder error:', dErr);
-                        showPasteNotification('Folder save error: ' + dErr.message, 'error', 3000);
+                        const errTpl = state.translations['msg_folder_save_error'] || 'Folder save error: {{error}}';
+                        showPasteNotification(errTpl.replace('{{error}}', dErr.message), 'error', 3000);
                     }
                     btnConfirm.disabled = false;
                     btnCancel.disabled = false;
@@ -782,7 +783,7 @@ export async function handleSaveAll() {
                 try {
                     const ZipClass = (typeof MiniZip !== 'undefined') ? MiniZip : (window.MiniZip || null);
                     if (!ZipClass) {
-                        showPasteNotification('ZIP utility unavailable', 'error', 2500);
+                        showPasteNotification(state.translations['msg_zip_unavailable'] || 'ZIP utility unavailable.', 'error', 2500);
                         return;
                     }
 
@@ -822,7 +823,8 @@ export async function handleSaveAll() {
                     }, 600);
                 } catch (zErr) {
                     console.error('ZIP packaging failed:', zErr);
-                    showPasteNotification('ZIP failed: ' + zErr.message, 'error', 3000);
+                    const zErrTpl = state.translations['msg_zip_failed'] || 'ZIP failed: {{error}}';
+                    showPasteNotification(zErrTpl.replace('{{error}}', zErr.message), 'error', 3000);
                     btnConfirm.disabled = false;
                     btnCancel.disabled = false;
                     btnSaveAllZip.disabled = false;
@@ -1191,7 +1193,7 @@ export async function handleExportShp() {
         if (typeof updateCurrentTabName === 'function') updateCurrentTabName(newHandle.name);
         if (typeof window.saveRecentFile === 'function') window.saveRecentFile(newHandle.name, newHandle);
         if (window.renderTabs) window.renderTabs();
-        showPasteNotification(`✅ Saved as: ${newHandle.name}`, 'success', 2500);
+        showPasteNotification(`✅ ${t('msg_saved_as_file', { filename: newHandle.name })}`, 'success', 2500);
     }
 }
 
@@ -1231,18 +1233,17 @@ export async function handleFrameDrop(files) {
 
     let shouldResize = false;
     if (maxW > state.canvasW || maxH > state.canvasH) {
-        const msg = `Some imported images are larger than the current SHP.\n\n` +
-            `SHP Dimensions: ${state.canvasW}x${state.canvasH}\n` +
-            `Maximum dimensions found: ${maxW}x${maxH}\n\n` +
-            `Do you want to RESIZE the SHP to ${maxW}x${maxH} to show all images?\n` +
-            `(If you cancel, images will be cropped)`;
-        shouldResize = await showConfirm("RESIZE SHP", msg);
+        const msg = t('msg_drop_images_larger', {
+            shpW: state.canvasW,
+            shpH: state.canvasH,
+            maxW,
+            maxH
+        });
+        shouldResize = await showConfirm(t('dlg_resize_shp_title'), msg);
     } else {
-        const msg = `Do you want to import ${loadedImages.length} image(s) as new frames?`;
-        if (!await showConfirm("IMPORT IMAGES", msg)) return;
+        const msg = t('msg_confirm_import_images_frames', { count: loadedImages.length });
+        if (!await showConfirm(t('dlg_import_images_title'), msg)) return;
     }
-
-    pushHistory();
 
     if (shouldResize) {
         resizeEntireShp(maxW, maxH);
@@ -1270,6 +1271,7 @@ export async function handleFrameDrop(files) {
         }
 
         return {
+            id: generateId(),
             width: sw, height: sh, duration: 100, _v: 0,
             layers: [{
                 type: 'layer',
@@ -1293,6 +1295,7 @@ export async function handleFrameDrop(files) {
 
     if (state.useShadows) {
         const shadowFrames = newFrames.map(() => ({
+            id: generateId(),
             width: sw, height: sh, duration: 100, _v: 0,
             layers: [{
                 type: 'layer',
@@ -1307,6 +1310,7 @@ export async function handleFrameDrop(files) {
         state.frames.splice(state.frames.length, 0, ...shadowFrames);
     }
 
+    pushHistory('all');
     renderFramesList();
     renderFrameManager();
     renderCanvas();
@@ -2826,7 +2830,8 @@ export async function openDropImagePaletteDialog(files) {
 
                 state.history = [];
                 state.historyPtr = -1;
-                pushHistory();
+                state.savedHistoryPtr = -1;
+                pushHistory('all');
 
                 if (state.activeTabIndex >= 0 && state.tabs[state.activeTabIndex]) {
                     state.saveToTab(state.tabs[state.activeTabIndex]);
@@ -2868,7 +2873,7 @@ export async function processSystemImagePaste(input, pasteMode = null) {
 
     } catch (err) {
         console.error("Paste processing failed:", err);
-        showPasteNotification("Failed to process the pasted image.", "error");
+        showPasteNotification(t('msg_paste_image_failed'), "error");
     }
 }
 
@@ -2923,8 +2928,6 @@ export async function handleClipboardPaste(input, pasteMode = null) {
         const ch = Math.ceil(bounds.height);
 
         if (data.width === cw && data.height === ch) {
-            pushHistory();
-
             const cx = state.tmpHeader.cx;
             const cy = state.tmpHeader.cy;
             const halfCy = cy / 2;
@@ -3037,6 +3040,7 @@ export async function handleClipboardPaste(input, pasteMode = null) {
                 }
             }
 
+            pushHistory('all');
             renderCanvas();
             renderTmpComponentsList();
             updateLayersList();
@@ -3076,10 +3080,10 @@ export async function handleClipboardPaste(input, pasteMode = null) {
         choice = 'opt2';
     } else {
         choice = await showChoice(
-            "PASTE IMAGE",
-            "How do you want to paste this image?",
-            "NEW LAYER",
-            "CURRENT LAYER"
+            t('dlg_paste_image_title'),
+            t('msg_paste_image_how'),
+            t('btn_paste_new_layer'),
+            t('btn_paste_current_layer')
         );
         if (choice === 'cancel') return;
     }
@@ -3089,23 +3093,27 @@ export async function handleClipboardPaste(input, pasteMode = null) {
     if (data.width > state.canvasW || data.height > state.canvasH) {
         const maxW = Math.max(data.width, state.canvasW);
         const maxH = Math.max(data.height, state.canvasH);
-        const msg = `The pasted image is larger than the current SHP.\n\n` +
-            `SHP Dimensions: ${state.canvasW}x${state.canvasH}\n` +
-            `Image Dimensions: ${data.width}x${data.height}\n\n` +
-            `Do you want to RESIZE the SHP to ${maxW}x${maxH} to show the whole image?\n` +
-            `(If you cancel, the image will be cropped)`;
-        shouldResize = await showConfirm("RESIZE SHP", msg);
+        const msg = t('msg_paste_image_larger', {
+            shpW: state.canvasW,
+            shpH: state.canvasH,
+            imgW: data.width,
+            imgH: data.height,
+            maxW,
+            maxH
+        });
+        shouldResize = await showConfirm(t('dlg_resize_shp_title'), msg);
 
         if (shouldResize) {
-            pushHistory();
             resizeEntireShp(maxW, maxH);
         }
     }
 
-    pushHistory();
+    if (state.floatingSelection) {
+        commitSelection(true);
+    }
 
     if (pasteMode === 'frame') {
-        addFrame(true, state.currentFrameIdx + 1);
+        addFrame(state.canvasW, state.canvasH, null, true);
     }
 
     const sw = state.canvasW;
@@ -3186,10 +3194,6 @@ export async function handleClipboardPaste(input, pasteMode = null) {
         }
     }
 
-    updateLayersList();
-    renderCanvas();
-    renderFramesList();
-
     // Create selection around pasted content
     state.selection = {
         type: 'rect',
@@ -3198,6 +3202,10 @@ export async function handleClipboardPaste(input, pasteMode = null) {
         w: dw,
         h: dh
     };
+    pushHistory((shouldResize || pasteMode === 'frame') ? 'all' : state.currentFrameIdx);
+    updateLayersList();
+    renderCanvas();
+    renderFramesList();
     startAnts();
     renderOverlay();
     if (typeof updateUIState === 'function') updateUIState();
@@ -3324,7 +3332,7 @@ export function loadTmpData(buffer, filename, skipPaletteAutoselect = false) {
 
     const ok = populateTabWithTmpData(state, buffer, filename);
     if (!ok) {
-        alert('Error parsing TMP file.');
+        alert(t('msg_err_parsing_tmp_generic'));
         return;
     }
 
@@ -3485,7 +3493,7 @@ export async function saveTmpData(forceSaveAs = false) {
     try {
         encoded = TmpTsFile.encode({ header: state.tmpHeader, tiles });
     } catch (err) {
-        alert('Error encoding TMP: ' + err.message);
+        alert(t('msg_err_encoding_tmp', { error: err.message }));
         console.error(err);
         return;
     }
@@ -3575,7 +3583,7 @@ export async function saveTmpData(forceSaveAs = false) {
                 return;
             } catch (err) {
                 console.error('[Native Save TMP] Error writing file:', err);
-                alert(`Error saving TMP: ${err}`);
+                alert(t('msg_err_saving_tmp', { error: err }));
                 return;
             }
         } else {
@@ -3639,7 +3647,7 @@ export async function saveTmpData(forceSaveAs = false) {
                 return;
             } catch (err) {
                 console.error('[Native Save As TMP] Error:', err);
-                alert(`Error saving TMP: ${err}`);
+                alert(t('msg_err_saving_tmp', { error: err }));
                 return;
             }
         }
@@ -3673,10 +3681,7 @@ export async function saveTmpData(forceSaveAs = false) {
             state.hasChanges = false;
             if (window.renderTabs) window.renderTabs();
             
-            const t = state.translations;
-            const msg = (t && t.msg_tmp_saved)
-                ? t.msg_tmp_saved.replace('{filename}', activeHandle.name)
-                : `TMP saved: ${activeHandle.name}`;
+            const msg = t('msg_tmp_saved').replace('{filename}', activeHandle.name);
             showPasteNotification('✅ ' + msg, 'success', 2500);
             return;
         } catch (err) {
@@ -3715,12 +3720,12 @@ export async function saveTmpData(forceSaveAs = false) {
             if (typeof window.saveRecentFile === 'function') window.saveRecentFile(handle.name, handle);
             if (window.renderTabs) window.renderTabs();
             
-            showPasteNotification(`✅ Saved as: ${handle.name}`, 'success', 2500);
+            showPasteNotification(`✅ ${t('msg_saved_as_file', { filename: handle.name })}`, 'success', 2500);
             return;
         } catch (err) {
             if (err.name === 'AbortError') return;
             console.error("Save file picker failed:", err);
-            showPasteNotification("Save failed: " + (err.message || err), "error", 3000);
+            showPasteNotification(t('msg_save_failed', { error: err.message || err }), "error", 3000);
             return;
         }
     }
@@ -3743,9 +3748,6 @@ export async function saveTmpData(forceSaveAs = false) {
     }
     if (window.renderTabs) window.renderTabs();
 
-    const t = state.translations;
-    const msg = (t && t.msg_tmp_saved)
-        ? t.msg_tmp_saved.replace('{filename}', filename)
-        : `TMP saved: ${filename}`;
+    const msg = t('msg_tmp_saved').replace('{filename}', filename);
     showPasteNotification('✅ ' + msg, 'success', 2500);
 }

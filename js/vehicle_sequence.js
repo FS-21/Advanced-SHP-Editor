@@ -753,7 +753,7 @@ export function initVehicleSequenceEditor() {
     };
     document.getElementById('vseqBtnDeleteSelected').onclick = async () => {
         if (vseq_SelectedIndices.size === 0) return;
-        if (!await showConfirm('DELETE ENTRIES', `Delete ${vseq_SelectedIndices.size} entries?`)) return;
+        if (!await showConfirm(t('dlg_delete_entries_title'), t('msg_confirm_delete_entries', { count: vseq_SelectedIndices.size }))) return;
         const sorted = [...vseq_SelectedIndices].sort((a, b) => b - a);
         sorted.forEach(idx => vseq_Entries.splice(idx, 1));
         vseq_SelectedIndices.clear(); vseq_stopAllPlayers(); vseq_renderLeftPanel(); if (vseq_CurrentTab === 'visual') vseq_renderCards();

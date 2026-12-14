@@ -36,11 +36,11 @@ import {
     showEditorInterface, renderPaletteSimple, initFrameManager,
     showConfirm, showChoice, setColor, updateActiveLayerPreview, setupSubmenusRecursive,
     openActiveLayerProperties, setupTooltips, getLayerDataSnapshot, setupToolbarOverflow,
-    showPasteNotification, initPasteRangeDialog, setHoveredPaletteIndex, isSameClipboardRgba
+    showPasteNotification, initPasteRangeDialog, setHoveredPaletteIndex, isSameClipboardRgba, navigateFrame, pasteAsNewFrame
 } from './ui.js';
 import { initPreviewWindow, openPreview } from './preview_window.js';
 import {
-    magicWand, finishLassoSelection, pickColor, deleteSelection,
+    magicWand, finishLassoSelection, pickColor, deleteSelection, fillSelection,
     fillCircle, fillRectangle, addReplacePair, removeReplacePairs, swapReplaceCols, processReplace, processReplaceAll,
     copyReplacePairs, pasteReplacePairs,
     updateCanvasCursor, cropToSelection, deselect, getSelectionHandleAt, handleToCursor
@@ -48,8 +48,9 @@ import {
 
 import { resampleLayerData, rotateBufferArbitrary, shiftColorIndex } from './image_ops.js';
 import { bresenham, setupAutoRepeat, findNearestPaletteIndex, getActivePalette } from './utils.js';
-import { loadShpData, parsePaletteData, parsePaletteBuffer, handleSaveShp, handleSaveAsShp, handleSaveAll, handleClipboardPaste, processSystemImagePaste, loadTmpData, saveTmpData, handleFrameDrop, openDropImagePaletteDialog } from './file_io.js';
-import { initMenu, updateMenuState, setupImageMenuHandlers, initRecentFiles, saveRecentFile, setTdRaShadowMode, getRecentFilePathByName } from './menu_handlers.js';
+import { loadShpData, parsePaletteData, parsePaletteBuffer, handleSaveShp, handleSaveAsShp, handleSaveAll, handleClipboardPaste, processSystemImagePaste, loadTmpData, saveTmpData, handleFrameDrop, openDropImagePaletteDialog, showExportDialog } from './file_io.js';
+import { initMenu, updateMenuState, setupImageMenuHandlers, initRecentFiles, saveRecentFile, setTdRaShadowMode, getRecentFilePathByName, syncMenuToggles, openPreferencesDialog } from './menu_handlers.js';
+import { hkFindActionForEvent, hkIsRecording, syncMenuShortcuts, renderHotkeysPreferencesUI, hkEventToCombo } from './hotkeys.js';
 import { setupPaletteMenu, setActivePaletteId, getActivePaletteId, getLib, findNodeById, updatePaletteSelectorUI } from './palette_menu.js';
 import { initExternalShpDialog, openExternalShpDialog } from './external_shp.js';
 import { initTabs, updateCurrentTabName, createNewTab, closeTab, switchTab, createBackgroundTabForFile, renderTabs } from './tabs.js';
@@ -143,6 +144,8 @@ function init() {
              renderFramesList();
              renderPalette();
              updateUIState();
+             if (typeof syncMenuShortcuts === 'function') syncMenuShortcuts();
+             if (typeof renderHotkeysPreferencesUI === 'function') renderHotkeysPreferencesUI();
              if (typeof renderReplaceGrid === 'function') renderReplaceGrid();
              if (typeof refreshPalettesMenuDynamic === 'function') refreshPalettesMenuDynamic();
         });
@@ -183,6 +186,7 @@ function init() {
         initFrameManager(); // Initialize Frame Manager
         setupSubmenusRecursive(); // Initialize universal submenu hover logic
         setupTooltips(); // Initialize global tooltip system
+        syncMenuShortcuts(); // Apply saved custom shortcuts to menu labels and tooltips
         setupToolbarOverflow(); // Initialize dynamic toolbar overflow logic
 
         initImportShp(handleConfirmImport);
@@ -261,34 +265,57 @@ function isEditableTextInput(el) {
 }
 
 function setupEventListeners() {
-    // Shortcuts
+    const clickMenuActionIfEnabled = (id) => {
+        const el = document.getElementById(id);
+        if (el && !el.classList.contains('disabled') && !el.classList.contains('disabled-ui')) {
+            el.click();
+            return true;
+        }
+        return false;
+    };
+
+    const runPasteAction = async (pasteMode) => {
+        if (!state.frames || state.frames.length === 0) return;
+
+        if (pasteMode === 'active') {
+            const replacePanel = document.getElementById('sidePanelExtra');
+            const isReplaceActive = replacePanel && !replacePanel.classList.contains('collapsed');
+            if (isReplaceActive && state.replaceClipboard && state.replaceClipboard.length > 0) {
+                pasteReplacePairs();
+                return;
+            }
+        }
+
+        const interceptorMode = pasteMode === 'active' ? null : pasteMode;
+        let hadExternalPaste = false;
+        if (isNativeApp() || !state.clipboard || state.clipboardExternalCheckNeeded) {
+            hadExternalPaste = await systemClipboardInterceptor(interceptorMode);
+        }
+
+        if (!hadExternalPaste && state.clipboard) {
+            if (pasteMode === 'bottom') {
+                pasteClipboard('bottom');
+            } else if (pasteMode === 'frame') {
+                pasteAsNewFrame();
+            } else if (pasteMode === 'top') {
+                pasteClipboard(true);
+            } else {
+                pasteClipboard(false);
+            }
+        }
+    };
+
+    // Unified configurable keyboard shortcut dispatcher
     window.addEventListener('keydown', async (e) => {
         if (!e.key) return;
+        if (hkIsRecording()) return;
+
         const k = e.key.toLowerCase();
         const ctrl = e.ctrlKey || e.metaKey;
 
-        // Desktop / Reserved Shortcuts: Ctrl+W, Ctrl+Tab, F5 protection
-        if ((ctrl && k === 'w') || (ctrl && (k === 'f4' || e.code === 'F4'))) {
-            e.preventDefault();
-            if (typeof closeTab === 'function') {
-                closeTab(state.activeTabIndex);
-            }
-            return;
-        }
-
-        if (ctrl && k === 'tab') {
-            e.preventDefault();
-            if (state.tabs && state.tabs.length > 1) {
-                const nextIdx = e.shiftKey
-                    ? (state.activeTabIndex - 1 + state.tabs.length) % state.tabs.length
-                    : (state.activeTabIndex + 1) % state.tabs.length;
-                switchTab(nextIdx);
-            }
-            return;
-        }
-
+        // Native F5 reload guard when unsaved changes exist
         if (isNativeApp() && e.key === 'F5') {
-            const hasUnsaved = state.tabs && state.tabs.some(t => t.hasChanges);
+            const hasUnsaved = state.tabs && state.tabs.some(tb => tb.hasChanges);
             if (hasUnsaved) {
                 e.preventDefault();
                 showPasteNotification(t('msg_reload_blocked_unsaved'), "warning", 4000);
@@ -296,67 +323,12 @@ function setupEventListeners() {
             }
         }
 
-        if (ctrl && k === 'r') {
-            e.preventDefault();
-            if (!document.querySelector('dialog[open]') && state.frames && state.frames.length > 0 && !state.isTmpMode) {
-                if (e.shiftKey) {
-                    if (typeof window.showUnifiedCanvasResizeDialog === 'function') {
-                        window.showUnifiedCanvasResizeDialog();
-                    }
-                } else {
-                    if (typeof window.showResizeImageDialog === 'function') {
-                        window.showResizeImageDialog();
-                    }
-                }
-            }
-            return;
-        }
-
-        if (k === 'g' && !ctrl) {
-            state.showGrid = !state.showGrid;
-            updatePixelGrid();
-            syncMenuToggles();
-            const advDialog = document.getElementById('resizeCanvasAdvDialog');
-            if (advDialog && advDialog.open) updateAdvResizePreview();
-        }
-
-        if (ctrl && k === 'z') {
-            e.preventDefault();
-            if (e.shiftKey) redo(); else undo();
-        } else if (ctrl && k === 'y') {
-            e.preventDefault(); redo();
-        }
-
-        // Consolidated Shortcuts
-        if (ctrl && k === 'a') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-            const replacePanel = document.getElementById('sidePanelExtra');
-            if (replacePanel && !replacePanel.classList.contains('collapsed')) {
-                state.replaceSelection.clear();
-                for (let i = 0; i < state.replacePairs.length; i++) state.replaceSelection.add(i);
-                renderReplaceGrid();
-            } else {
-                selectAll();
-            }
-        }
-        if (ctrl && k === 'c') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-
-            const replacePanel = document.getElementById('sidePanelExtra');
-            if (replacePanel && !replacePanel.classList.contains('collapsed') && state.replaceSelection.size > 0) {
-                copyReplacePairs();
-            } else {
-                copySelection();
-            }
-        }
-        if (ctrl && k === 'v') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-
+        // Open dialog guard (preserves Cameo Generator native Ctrl+V clipboard paste)
+        const openDialog = document.querySelector('dialog[open]');
+        if (openDialog) {
             const cgDlg = document.getElementById('cameoGeneratorDialog');
-            if (cgDlg && cgDlg.open) {
+            if (cgDlg && cgDlg.open && ctrl && k === 'v' && !e.shiftKey && !e.altKey && !isEditableTextInput(e.target)) {
+                e.preventDefault();
                 if (isNativeApp() && typeof window.loadCameoImageFromFile === 'function') {
                     const nativeImg = await nativeReadClipboardImage();
                     if (nativeImg && nativeImg.width && nativeImg.height && nativeImg.rgba) {
@@ -368,171 +340,16 @@ function setupEventListeners() {
                         if (blob) await window.loadCameoImageFromFile(blob);
                     }
                 }
-                return;
             }
-
-            const replacePanel = document.getElementById('sidePanelExtra');
-            const isReplaceActive = replacePanel && !replacePanel.classList.contains('collapsed');
-
-            if (isReplaceActive && state.replaceClipboard && state.replaceClipboard.length > 0) {
-                pasteReplacePairs();
-            } else {
-                let pasteMode = null;
-                if (e.shiftKey && e.altKey) {
-                    pasteMode = 'bottom';
-                } else if (e.altKey) {
-                    pasteMode = 'frame';
-                } else if (e.shiftKey) {
-                    pasteMode = 'top';
-                }
-
-                let hadExternalPaste = false;
-                if (isNativeApp() || !state.clipboard || state.clipboardExternalCheckNeeded) {
-                    hadExternalPaste = await systemClipboardInterceptor(pasteMode);
-                }
-
-                if (!hadExternalPaste && state.clipboard) {
-                    if (e.shiftKey && e.altKey) {
-                        pasteClipboard('bottom');
-                    } else if (e.altKey) {
-                        pasteAsNewFrame();
-                    } else if (e.shiftKey) {
-                        pasteClipboard(true); // To New Layer
-                    } else {
-                        pasteClipboard(false); // To Active Layer
-                    }
-                }
-            }
-        }
-        if (ctrl && k === 'x') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-            cutSelection();
-        }
-        if (ctrl && k === 'd') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-            deselect();
-        }
-        if (ctrl && k === 'i') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-            invertSelection();
-        }
-        const isDeleteKey = (k === 'delete' || k === 'del' || e.code === 'Delete' || (e.code === 'NumpadDecimal' && !e.shiftKey));
-        if (isDeleteKey) {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-
-            const replacePanel = document.getElementById('sidePanelExtra');
-            const isFocusInReplace = replacePanel && replacePanel.contains(document.activeElement);
-            if (isFocusInReplace && !state.selection && state.replaceSelection.size > 0) {
-                removeReplacePairs();
-            } else if (state.selection) {
-                deleteSelection();
-            } else if (replacePanel && !replacePanel.classList.contains('collapsed') && state.replaceSelection.size > 0) {
-                removeReplacePairs();
-            } else {
-                deleteSelection();
-            }
-        }
-        if (k === 'backspace') {
-            if (isEditableTextInput(e.target)) return;
-            e.preventDefault();
-            fillSelection();
-        }
-        if (ctrl && k === 'b') {
-            e.preventDefault();
-            zoomToSelection();
-        }
-        if (ctrl && k === '1') {
-            e.preventDefault();
-            elements.inpZoom.value = 100;
-            elements.inpZoom.dispatchEvent(new Event('input'));
-        }
-        if (ctrl && k === '0') {
-            e.preventDefault();
-            const btn = document.getElementById('menuShowCenter');
-            if (btn) btn.click();
-        }
-        if (ctrl && k === 's') {
-            e.preventDefault();
-            if (e.altKey) {
-                // Ctrl+Alt+S: Save All
-                handleSaveAll();
-            } else if (e.shiftKey) {
-                // Ctrl+Shift+S: Save As
-                if (state.isTmpMode) {
-                    saveTmpData(true);
-                } else if (window.showSaveFilePicker) {
-                    handleSaveAsShp();
-                } else {
-                    showExportDialog();
-                }
-            } else {
-                handleSaveShp();
-            }
-        }
-        if (ctrl && k === 'n') {
-            e.preventDefault();
-            openNewShpDialog();
-        }
-        if (ctrl && k === 'o') {
-            e.preventDefault();
-            if (elements.importShpDialog) elements.importShpDialog.showModal();
+            return;
         }
 
-        if (e.altKey && k === 'q') {
-            e.preventDefault();
-            if (!state.isTmpMode) {
-                openPreview();
-            }
-        }
+        const targetTag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        const inEditable = isEditableTextInput(e.target) || targetTag === 'select';
+        const hasProject = state.frames && state.frames.length > 0;
 
-        if (e.altKey && k === 'i') {
-            e.preventDefault();
-            const btn = document.getElementById('menuFixShadows');
-            if (btn && !btn.classList.contains('disabled')) btn.click();
-        }
-
-        if (ctrl && k === 'l') {
-            e.preventDefault();
-            const btn = document.getElementById('toggleGridColor');
-            if (btn) btn.click();
-        }
-
-        if (k === 'f2') {
-            e.preventDefault();
-            // renameActiveLayer();
-        }
-
-        if (isEditableTextInput(document.activeElement) || (document.activeElement && document.activeElement.tagName.toLowerCase() === 'select')) return;
-
-        if (!ctrl && !e.altKey) {
-            if (k === 'p') setTool('pencil');
-            if (k === 'l') setTool('line');
-            if (k === 'r') setTool('rect');
-            if (k === 'e') setTool('eraser');
-            if (k === 'm') {
-                if (activeTool === 'movePixels') setTool('moveSelectionArea');
-                else setTool('movePixels');
-            }
-            if (k === 's') setTool('select');
-            if (k === 'n') setTool('lasso');
-            if (k === 'w') setTool('wand');
-            if (k === 'y') {
-                setTool('spray');
-                if (state.toolSettings.brushSize === 1) {
-                    if (typeof updateBrushSizeDisplay === 'function') updateBrushSizeDisplay(7);
-                }
-            }
-            if (k === 'i') setTool('picker');
-        }
-        // Removed redundant deleteSelection call here, it's handled by 'delete' key
-        // if (k === 'delete' && state.selection) deleteSelection();
-
-        // Keyboard Nudge (Arrow Keys)
-        if (state.selection && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        // Active selection arrow-key pixel nudge (takes priority over frame navigation when a selection is active)
+        if (!inEditable && hasProject && state.selection && !ctrl && !e.altKey && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
             e.preventDefault();
             if (!state.isMovingSelection && !state.floatingSelection) {
                 state.isMovingSelection = true;
@@ -550,11 +367,331 @@ function setupEventListeners() {
                 state.selection.x = state.floatingSelection.x;
                 state.selection.y = state.floatingSelection.y;
 
+                const continueNudge = (state._nudgeHistoryPtr === state.historyPtr && state.historyPtr === state.history.length - 1);
+                pushHistory(null, continueNudge ? { replaceTop: true } : null);
+                state._nudgeHistoryPtr = state.historyPtr;
+
                 renderCanvas();
                 renderOverlay();
                 updateActiveLayerPreview();
-                try { renderFramesList(); } catch (e) { }
+                try { renderFramesList(); } catch (_) { }
             }
+            return;
+        }
+
+        let action = hkFindActionForEvent(e);
+        if (!action) {
+            const combo = hkEventToCombo(e);
+            if (combo === 'Ctrl+F4') {
+                action = { id: 'file_close_tab', allowInInput: true };
+            } else if (combo === 'Ctrl+Shift+Z') {
+                action = { id: 'edit_redo', allowInInput: false };
+            }
+        }
+        if (!action) return;
+
+        if (inEditable) {
+            if (!(action.allowInInput && (ctrl || e.altKey))) return;
+        }
+
+        switch (action.id) {
+            // --- File ---
+            case 'file_new':
+                e.preventDefault();
+                openNewShpDialog();
+                break;
+            case 'file_open':
+                e.preventDefault();
+                if (!clickMenuActionIfEnabled('menuOpen') && elements.importShpDialog) {
+                    elements.importShpDialog.showModal();
+                }
+                break;
+            case 'file_save':
+                e.preventDefault();
+                if (hasProject) handleSaveShp();
+                break;
+            case 'file_save_as':
+                e.preventDefault();
+                if (hasProject) {
+                    if (state.isTmpMode) {
+                        saveTmpData(true);
+                    } else if (window.showSaveFilePicker) {
+                        handleSaveAsShp();
+                    } else {
+                        showExportDialog();
+                    }
+                }
+                break;
+            case 'file_save_all':
+                e.preventDefault();
+                handleSaveAll();
+                break;
+            case 'file_close_tab':
+                e.preventDefault();
+                if (typeof closeTab === 'function') closeTab(state.activeTabIndex);
+                break;
+            case 'tab_next':
+                e.preventDefault();
+                if (state.tabs && state.tabs.length > 1) {
+                    switchTab((state.activeTabIndex + 1) % state.tabs.length);
+                }
+                break;
+            case 'tab_prev':
+                e.preventDefault();
+                if (state.tabs && state.tabs.length > 1) {
+                    switchTab((state.activeTabIndex - 1 + state.tabs.length) % state.tabs.length);
+                }
+                break;
+            case 'edit_preferences':
+                e.preventDefault();
+                openPreferencesDialog();
+                break;
+
+            // --- Edit ---
+            case 'edit_undo':
+                e.preventDefault();
+                if (hasProject) undo();
+                break;
+            case 'edit_redo':
+                e.preventDefault();
+                if (hasProject) redo();
+                break;
+            case 'edit_cut':
+                e.preventDefault();
+                if (hasProject) cutSelection();
+                break;
+            case 'edit_copy': {
+                e.preventDefault();
+                const replacePanel = document.getElementById('sidePanelExtra');
+                if (replacePanel && !replacePanel.classList.contains('collapsed') && state.replaceSelection.size > 0) {
+                    copyReplacePairs();
+                } else if (hasProject) {
+                    copySelection();
+                }
+                break;
+            }
+            case 'edit_paste_active':
+                e.preventDefault();
+                await runPasteAction('active');
+                break;
+            case 'edit_paste_top':
+                e.preventDefault();
+                await runPasteAction('top');
+                break;
+            case 'edit_paste_bottom':
+                e.preventDefault();
+                await runPasteAction('bottom');
+                break;
+            case 'edit_paste_frame':
+                e.preventDefault();
+                await runPasteAction('frame');
+                break;
+            case 'edit_fill':
+                e.preventDefault();
+                if (hasProject) fillSelection();
+                break;
+            case 'edit_delete': {
+                e.preventDefault();
+                const replacePanel = document.getElementById('sidePanelExtra');
+                const isFocusInReplace = replacePanel && replacePanel.contains(document.activeElement);
+                if (isFocusInReplace && !state.selection && state.replaceSelection.size > 0) {
+                    removeReplacePairs();
+                } else if (state.selection) {
+                    deleteSelection();
+                } else if (replacePanel && !replacePanel.classList.contains('collapsed') && state.replaceSelection.size > 0) {
+                    removeReplacePairs();
+                } else if (hasProject) {
+                    deleteSelection();
+                }
+                break;
+            }
+            case 'edit_select_all': {
+                e.preventDefault();
+                const replacePanel = document.getElementById('sidePanelExtra');
+                if (replacePanel && !replacePanel.classList.contains('collapsed')) {
+                    state.replaceSelection.clear();
+                    for (let i = 0; i < state.replacePairs.length; i++) state.replaceSelection.add(i);
+                    renderReplaceGrid();
+                } else if (hasProject) {
+                    selectAll();
+                }
+                break;
+            }
+            case 'edit_deselect':
+                e.preventDefault();
+                if (hasProject) deselect();
+                break;
+            case 'edit_invert_sel':
+                e.preventDefault();
+                if (hasProject) invertSelection();
+                break;
+
+            // --- Frames & Navigation ---
+            case 'frame_prev':
+                if (hasProject && !state.selection) {
+                    e.preventDefault();
+                    navigateFrame(-1);
+                }
+                break;
+            case 'frame_next':
+                if (hasProject && !state.selection) {
+                    e.preventDefault();
+                    navigateFrame(1);
+                }
+                break;
+            case 'frame_prev_always':
+                if (hasProject) {
+                    e.preventDefault();
+                    navigateFrame(-1);
+                }
+                break;
+            case 'frame_next_always':
+                if (hasProject) {
+                    e.preventDefault();
+                    navigateFrame(1);
+                }
+                break;
+            case 'frame_add':
+                if (hasProject && !state.isTmpMode) {
+                    e.preventDefault();
+                    addFrame(state.canvasW, state.canvasH);
+                }
+                break;
+            case 'frame_delete':
+                if (hasProject && !state.isTmpMode && elements.btnDelFrame) {
+                    e.preventDefault();
+                    elements.btnDelFrame.click();
+                }
+                break;
+
+            // --- View ---
+            case 'view_zoom_in':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuZoomIn');
+                break;
+            case 'view_zoom_out':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuZoomOut');
+                break;
+            case 'view_zoom_100':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuZoom100');
+                break;
+            case 'view_zoom_sel':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuZoomToSelection');
+                break;
+            case 'view_show_center':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuShowCenter');
+                break;
+            case 'view_toggle_grid':
+                if (hasProject) {
+                    e.preventDefault();
+                    state.showGrid = !state.showGrid;
+                    updatePixelGrid();
+                    syncMenuToggles();
+                }
+                break;
+            case 'view_grid_light':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuGridShowLight');
+                break;
+            case 'view_grid_dark':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuGridShowDark');
+                break;
+            case 'view_preview':
+                e.preventDefault();
+                if (hasProject && !state.isTmpMode) openPreview();
+                break;
+
+            // --- Image ---
+            case 'img_crop':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuCropSelection');
+                break;
+            case 'img_resize':
+                e.preventDefault();
+                if (hasProject && !state.isTmpMode && typeof window.showResizeImageDialog === 'function') {
+                    window.showResizeImageDialog();
+                }
+                break;
+            case 'img_resize_canvas':
+                e.preventDefault();
+                if (hasProject && !state.isTmpMode && typeof window.showUnifiedCanvasResizeDialog === 'function') {
+                    window.showUnifiedCanvasResizeDialog();
+                }
+                break;
+            case 'img_rot_cw':
+                e.preventDefault();
+                if (hasProject) {
+                    clickMenuActionIfEnabled(state.selection ? 'menuRot90CWSel' : 'menuRot90CWFrame');
+                }
+                break;
+            case 'img_rot_ccw':
+                e.preventDefault();
+                if (hasProject) {
+                    clickMenuActionIfEnabled(state.selection ? 'menuRot90CCWSel' : 'menuRot90CCWFrame');
+                }
+                break;
+            case 'img_flatten':
+                e.preventDefault();
+                if (hasProject) {
+                    clickMenuActionIfEnabled('menuMergeAll');
+                }
+                break;
+            case 'tool_fix_shadows':
+                e.preventDefault();
+                clickMenuActionIfEnabled('menuFixShadows');
+                break;
+
+            // --- Tools ---
+            case 'tool_pencil':
+                if (hasProject) { e.preventDefault(); setTool('pencil'); }
+                break;
+            case 'tool_line':
+                if (hasProject) { e.preventDefault(); setTool('line'); }
+                break;
+            case 'tool_rect':
+                if (hasProject) { e.preventDefault(); setTool('rect'); }
+                break;
+            case 'tool_eraser':
+                if (hasProject) { e.preventDefault(); setTool('eraser'); }
+                break;
+            case 'tool_move':
+                if (hasProject) {
+                    e.preventDefault();
+                    if (activeTool === 'movePixels') setTool('moveSelectionArea');
+                    else setTool('movePixels');
+                }
+                break;
+            case 'tool_select':
+                if (hasProject) { e.preventDefault(); setTool('select'); }
+                break;
+            case 'tool_lasso':
+                if (hasProject) { e.preventDefault(); setTool('lasso'); }
+                break;
+            case 'tool_wand':
+                if (hasProject) { e.preventDefault(); setTool('wand'); }
+                break;
+            case 'tool_spray':
+                if (hasProject) {
+                    e.preventDefault();
+                    setTool('spray');
+                    if (state.toolSettings.brushSize === 1 && typeof updateBrushSizeDisplay === 'function') {
+                        updateBrushSizeDisplay(7);
+                    }
+                }
+                break;
+            case 'tool_fill':
+                if (hasProject) { e.preventDefault(); setTool('fill'); }
+                break;
+            case 'tool_picker':
+                if (hasProject) { e.preventDefault(); setTool('picker'); }
+                break;
+            default:
+                break;
         }
     });
 
@@ -587,7 +724,7 @@ function setupEventListeners() {
             await openFilesBatch(files);
         } catch (err) {
             console.error(err);
-            alert("Error loading file: " + err.message);
+            alert(t('msg_err_loading_file', { error: err.message }));
         } finally {
             if (elements.fileInShp) elements.fileInShp.value = '';
         }
@@ -1168,6 +1305,7 @@ function setupEventListeners() {
         if (activeTool === 'movePixels' && state.selection && !state.isMovingSelection) {
             const handleIdx = getSelectionHandleAt(x, y, state.selection, state.zoom);
             if (handleIdx !== null) {
+                state._startedFloatingOnDrag = !state.floatingSelection;
                 if (!state.floatingSelection) {
                     startMovingSelectionPixels();
                 }
@@ -1198,6 +1336,7 @@ function setupEventListeners() {
         }
 
         if ((activeTool === 'movePixels' || activeTool === 'moveSelectionArea') && state.selection) {
+            state._startedFloatingOnDrag = (activeTool === 'movePixels' && !state.floatingSelection);
             if (activeTool === 'movePixels' && !state.floatingSelection) {
                 startMovingSelectionPixels();
             }
@@ -1767,9 +1906,10 @@ function setupEventListeners() {
             setIsDrawing(false);
 
             // Commit the floating selection (merges pixels at new position)
-            // This is needed so undo properly restores the original pixel positions
+            const startedFloating = !!state._startedFloatingOnDrag;
+            state._startedFloatingOnDrag = false;
             if (state.floatingSelection && typeof commitSelection === 'function') {
-                commitSelection();
+                commitSelection(startedFloating && !hasChanged);
             } else if (hasChanged) {
                 pushHistory();
             }
@@ -1974,12 +2114,13 @@ function setupEventListeners() {
     elements.btnDelFrame.onclick = async (e) => {
         if (state.frames.length > 1) {
             if (!e.shiftKey) {
-                const confirmed = await showConfirm(`ARE YOU SURE YOU WANT TO DELETE FRAME ${state.currentFrameIdx}?`);
+                const confirmed = await showConfirm(t('msg_confirm_delete_frame_single', { index: state.currentFrameIdx }));
                 if (!confirmed) return;
             }
             state.frames.splice(state.currentFrameIdx, 1);
             if (state.currentFrameIdx >= state.frames.length) state.currentFrameIdx = state.frames.length - 1;
-            pushHistory('reorder'); // frame deleted, no pixel data changed
+            syncLayerSelection();
+            pushHistory('all');
             renderFramesList();
             updateLayersList();
             renderCanvas();
@@ -2508,7 +2649,7 @@ function initNewShpDialog() {
             const h = parseInt(document.getElementById('inpNewShpH').value) || 48;
 
             if (w > 5000 || h > 5000) {
-                alert("ERROR: Maximum allowed dimensions are 5000x5000px to prevent application crashes.");
+                alert(t('msg_max_dimensions_crash'));
                 return;
             }
 
@@ -2527,7 +2668,7 @@ function initNewShpDialog() {
 
             let confirmed = true;
             if (state.frames.length > 0) {
-                confirmed = await showConfirm("CREATE NEW SHP?", "Are you sure? This will clear all current work.");
+                confirmed = await showConfirm(t('dlg_create_new_shp_title'), t('msg_confirm_create_new_shp'));
             }
 
             if (confirmed) {

@@ -81,7 +81,7 @@ export function initImportTmp(onConfirm) {
                     }
                 } catch (err) {
                     console.error("[Native Import TMP] Parse/Render Error:", err);
-                    alert("Error parsing TMP: " + err.message);
+                    alert(t('msg_err_parse_tmp', { error: err.message }));
                     resetTmpImportState();
                 }
             } catch (err) {
@@ -135,7 +135,7 @@ export function initImportTmp(onConfirm) {
                     }
                 } catch (err) {
                     console.error("[Import] Parse/Render Error:", err);
-                    alert("Error parsing TMP: " + err.message);
+                    alert(t('msg_err_parse_tmp', { error: err.message }));
                     resetTmpImportState();
                 }
             } catch (err) {
