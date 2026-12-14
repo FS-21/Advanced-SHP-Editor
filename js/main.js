@@ -21,6 +21,7 @@ import { elements } from './constants.js';
 import { initImportShp, syncImporterPalette, resetImportState } from './import_shp.js';
 import { initImportTmp, syncTmpImporterPalette, resetTmpImportState } from './import_tmp.js';
 import { ShpFormat80, ShpTdRaFormat } from './shp_format.js';
+import { TmpTsFile } from './tmp_format.js';
 import { initHistoryHooks, undo, redo, pushHistory, resetHistoryForFreshOpen } from './history.js';
 import {
     updateCanvasSize, renderCanvas, renderOverlay,
@@ -2103,9 +2104,9 @@ function setupEventListeners() {
     if (cbIsoGrid) {
         cbIsoGrid.addEventListener('change', (e) => {
             if (e.target.checked) {
-                // Detect game from tile dimensions: 48px → TS, 60px → RA2
                 const tileW = (state.tmpHeader && state.tmpHeader.cx) || state.canvasW || 48;
-                state.isoGrid = tileW === 60 ? 'ra2' : 'ts';
+                const tileH = (state.tmpHeader && state.tmpHeader.cy) || Math.floor(tileW / 2);
+                state.isoGrid = TmpTsFile.prefersTsStyle(tileW, tileH) ? 'ts' : 'ra2';
             } else {
                 state.isoGrid = 'none';
             }
@@ -2803,16 +2804,7 @@ export function detectFileType(buffer) {
 
     const dv = new DataView(buffer);
     try {
-        const cblocks_x = dv.getInt32(0, true);
-        const cblocks_y = dv.getInt32(4, true);
-        const cx = dv.getInt32(8, true);
-        const cy = dv.getInt32(12, true);
-
-        if ((cx === 48 || cx === 60) && 
-            (cy === 24 || cy === 30) && 
-            cblocks_x > 0 && cblocks_x < 1000 && 
-            cblocks_y > 0 && cblocks_y < 1000 &&
-            buffer.byteLength >= 16 + (cblocks_x * cblocks_y * 4)) {
+        if (TmpTsFile.isTmpBuffer(buffer)) {
             return 'tmp';
         }
     } catch (e) {}

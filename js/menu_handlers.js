@@ -12,6 +12,7 @@ import { processImageFile, showExportDialog, resizeEntireShp, loadShpData, handl
 import { resetImportState, syncImporterPalette } from './import_shp.js';
 import { resetTmpImportState, syncTmpImporterPalette } from './import_tmp.js';
 import { ShpFormat80, ShpTdRaFormat } from './shp_format.js';
+import { TmpTsFile } from './tmp_format.js';
 import { PcxLoader } from './pcx_loader.js';
 import { findNearestPaletteIndex, quantizeInfurium, setupAutoRepeat, compositeFrame } from './utils.js';
 import { t, applyTranslations } from './translations.js';
@@ -2079,7 +2080,8 @@ function setupViewMenu() {
                 state.isoGrid = 'td_ra';
             } else {
                 const tileW = (state.tmpHeader && state.tmpHeader.cx) || state.canvasW || 48;
-                state.isoGrid = tileW === 60 ? 'ra2' : 'ts';
+                const tileH = (state.tmpHeader && state.tmpHeader.cy) || Math.floor(tileW / 2);
+                state.isoGrid = TmpTsFile.prefersTsStyle(tileW, tileH) ? 'ts' : 'ra2';
             }
             const cbIsoGrid = document.getElementById('cbIsoGrid');
             if (cbIsoGrid) cbIsoGrid.checked = state.isoGrid !== 'none';

@@ -6,6 +6,7 @@ import { updateUIState } from './main.js';
 import { renderCanvas, updateLayersList, renderPalette, updateCanvasSize, renderFramesList, resetFramesList, renderOverlay, showConfirm, showChoice, syncZoomUI, syncStatusCompressionUI, renderReplaceGrid, syncLayerSelection } from './ui.js';
 import { renderHistory } from './history.js';
 import { handleSaveShp, handleSaveAll, saveTmpData, populateTabWithShpData, populateTabWithTmpData } from './file_io.js';
+import { TmpTsFile } from './tmp_format.js';
 import { t } from './translations.js';
 
 export function initTabs() {
@@ -653,8 +654,9 @@ function renderTabs() {
 
         const gType = isActive ? state.gameType : tab.gameType;
         const isTmp = isActive ? state.isTmpMode : tab.isTmpMode;
+        const tmpHdr = isActive ? state.tmpHeader : tab.tmpHeader;
         const displayName = tab.idName || (tab.isTmpMode ? 'Untitled TMP' : `New File ${index + 1}`);
-        const suffix = isTmp ? (gType === 'ts' ? ' (TS)' : ' (RA2)') : '';
+        const suffix = isTmp ? ` (${tmpHdr ? TmpTsFile.getProfileLabel(tmpHdr.cx, tmpHdr.cy) : (gType === 'ts' ? 'TS' : 'RA2')})` : '';
         const finalDisplayName = `${displayName}${suffix}`;
         tabEl.title = finalDisplayName;
 
@@ -746,7 +748,8 @@ function renderTabList() {
 
         const gType = isActive ? state.gameType : tab.gameType;
         const isTmp = isActive ? state.isTmpMode : tab.isTmpMode;
-        const suffix = isTmp ? (gType === 'ts' ? ' (TS)' : ' (RA2)') : '';
+        const tmpHdr = isActive ? state.tmpHeader : tab.tmpHeader;
+        const suffix = isTmp ? ` (${tmpHdr ? TmpTsFile.getProfileLabel(tmpHdr.cx, tmpHdr.cy) : (gType === 'ts' ? 'TS' : 'RA2')})` : '';
         const fullTitle = `${tabNameForFilter}${suffix}`;
 
         const isDirty = isActive ? state.hasChanges : tab.hasChanges;

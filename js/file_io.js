@@ -3229,6 +3229,7 @@ export function populateTabWithTmpData(tab, buffer, filename) {
 
     tab.isTmpMode = true;
     tab.tmpHeader = header;
+    tab.gameType = TmpTsFile.getGameType(cx, cy);
     tab.originalTmpTiles = tiles.map(t => t ? { ...t } : null); // shallow clone per tile
     tab.tmpFilename = filename;
 
@@ -3335,18 +3336,19 @@ export function loadTmpData(buffer, filename, skipPaletteAutoselect = false) {
     document.body.classList.add('tmp-mode');
 
     const cx = state.tmpHeader?.cx || 60;
+    const cy = state.tmpHeader?.cy || Math.floor(cx / 2);
     // Autoselect palette if not manually selected by the user
     if (!state.paletteSelectedManually && !skipPaletteAutoselect && filename) {
         const ext = filename.split('.').pop().toLowerCase();
         let autoPaletteId = null;
 
-        if (cx === 48) {
+        if (TmpTsFile.prefersTsStyle(cx, cy)) {
             if (ext === 'sno') {
                 autoPaletteId = 'game_ts_isosno';
             } else {
                 autoPaletteId = 'game_ts_isotem';
             }
-        } else if (cx === 60) {
+        } else if (TmpTsFile.isValidIsometricSize(cx, cy)) {
             if (ext === 'sno') {
                 autoPaletteId = 'game_ra2_isosno';
             } else if (ext === 'urb') {

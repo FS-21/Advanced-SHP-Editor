@@ -171,9 +171,8 @@ export async function generateExportDataFromTiles(mode) {
         if (!tiles) return null;
 
         const isZMode = mode.includes('z');
-        const gameType = state.tmpHeader.cx === 48 ? 'ts' : 'ra2';
-        const baseW = gameType === 'ts' ? 48 : 60;
-        const baseH = gameType === 'ts' ? 24 : 30;
+        const baseW = state.tmpHeader.cx;
+        const baseH = state.tmpHeader.cy;
 
         let minX = Infinity, minY = Infinity;
         let maxX = -Infinity, maxY = -Infinity;

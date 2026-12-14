@@ -601,7 +601,7 @@ function renderPreview() {
             }
         } else {
             const isTS = state.isoGrid === 'ts';
-            const tileW = isTS ? 48 : 60;
+            const tileW = (state.isTmpMode && state.tmpHeader && state.tmpHeader.cx) ? state.tmpHeader.cx : (isTS ? 48 : 60);
             const cx = Math.floor(fw / 2);
             const cy = fh;
 
