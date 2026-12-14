@@ -3411,10 +3411,12 @@ export function loadTmpData(buffer, filename, skipPaletteAutoselect = false) {
     showEditorInterface();
     if (typeof window.updateUIState === 'function') window.updateUIState();
 
-    const t = state.translations;
-    const msg = (t && t.msg_tmp_loaded)
-        ? t.msg_tmp_loaded.replace('{n}', frames.length).replace('{tiles}', tiles.filter(Boolean).length)
-        : `TMP loaded: ${frames.length} components from ${tiles.filter(Boolean).length} tiles`;
+    const frameCount = Array.isArray(state.frames) ? state.frames.length : 0;
+    const tileCount = Array.isArray(state.originalTmpTiles) ? state.originalTmpTiles.filter(Boolean).length : 0;
+    const tr = state.translations;
+    const msg = (tr && tr.msg_tmp_loaded)
+        ? tr.msg_tmp_loaded.replace('{n}', frameCount).replace('{tiles}', tileCount)
+        : `TMP loaded: ${frameCount} components from ${tileCount} tiles`;
     showPasteNotification('✅ ' + msg, 'success', 3000);
     console.timeEnd('TMP Initialization');
 }

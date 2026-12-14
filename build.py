@@ -154,7 +154,7 @@ def bundle():
     print("Scanning for unfinished tasks (TODO/FIXME)...")
     todo_found = False
     for root, _, files in os.walk(COMPONENT_DIR):
-        if any(d in root for d in ('.git', '.gemini', '__pycache__')): continue
+        if any(d in root for d in ('.git', '.gemini', '__pycache__', 'Build', 'src-tauri')): continue
         for f in files:
             if not f.endswith(('.html', '.js', '.css', '.py')): continue
             # Don't scan this script itself for its own keywords
@@ -163,7 +163,7 @@ def bundle():
             p = os.path.join(root, f)
             with open(p, 'r', encoding='utf-8', errors='ignore') as src:
                 for line_no, content in enumerate(src, 1):
-                    if 'TODO' in content or 'FIXME' in content:
+                    if re.search(r'(?://|/\*|#|<!--)\s*(?:TODO|FIXME)\b', content):
                         print(f"  [INFO] Task found in {os.path.relpath(p, COMPONENT_DIR)} (L{line_no}): {content.strip()}")
                         todo_found = True
     if not todo_found:
