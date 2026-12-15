@@ -4,34 +4,59 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>const APP_VERSION = 'v4.2.7';</script>
+    <script>const APP_VERSION = 'v4.2.8';</script>
     <script>
         // Apply the saved splash preference before first paint to avoid a flash.
         try {
-            if (localStorage.getItem('ase_pref_show_splash') === '0') {
+            const _aseNativeBoot = Boolean(
+                (typeof window !== 'undefined' && (window.__ASE_NATIVE_CONFIG__ || window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__)) ||
+                (typeof location !== 'undefined' && (location.protocol === 'tauri:' || location.hostname.includes('tauri.localhost')))
+            );
+            const _showSplash = _aseNativeBoot
+                ? !(window.__ASE_NATIVE_CONFIG__ && window.__ASE_NATIVE_CONFIG__.general && window.__ASE_NATIVE_CONFIG__.general.showSplash === false)
+                : (localStorage.getItem('ase_pref_show_splash') !== '0');
+            if (!_showSplash) {
                 document.documentElement.classList.add('no-splash');
             }
         } catch (e) {}
     </script>
     <script>
-        // CnCReloadedMode: Defaults to true (standard on web), user-toggleable via Preferences
-        const _savedReloaded = localStorage.getItem('ase_pref_show_cncreloaded');
-        window.CnCReloadedMode = _savedReloaded !== '0';
+        // CnCReloadedMode: Defaults to true, user-toggleable via Preferences
+        const _aseIsNativeBoot = Boolean(
+            (typeof window !== 'undefined' && (window.__ASE_NATIVE_CONFIG__ || window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__)) ||
+            (typeof location !== 'undefined' && (location.protocol === 'tauri:' || location.hostname.includes('tauri.localhost')))
+        );
+        window.CnCReloadedMode = _aseIsNativeBoot
+            ? !(window.__ASE_NATIVE_CONFIG__ && window.__ASE_NATIVE_CONFIG__.general && window.__ASE_NATIVE_CONFIG__.general.showCnCReloaded === false)
+            : (localStorage.getItem('ase_pref_show_cncreloaded') !== '0');
         let CnCReloadedMode = window.CnCReloadedMode;
 
         function isCnCReloadedEnabled() {
             if (typeof window.CnCReloadedMode !== 'undefined') {
                 return !!window.CnCReloadedMode;
             }
+            if (_aseIsNativeBoot) {
+                return !(window.__ASE_NATIVE_CONFIG__ && window.__ASE_NATIVE_CONFIG__.general && window.__ASE_NATIVE_CONFIG__.general.showCnCReloaded === false);
+            }
             const saved = localStorage.getItem('ase_pref_show_cncreloaded');
             return saved === null ? true : saved === '1';
         }
         window.isCnCReloadedEnabled = isCnCReloadedEnabled;
 
-        function setCnCReloadedMode(enabled) {
+        function setCnCReloadedMode(enabled, persist = true) {
             window.CnCReloadedMode = !!enabled;
             CnCReloadedMode = !!enabled;
-            localStorage.setItem('ase_pref_show_cncreloaded', enabled ? '1' : '0');
+            if (persist) {
+                if (_aseIsNativeBoot) {
+                    if (typeof window.__aseSaveShowCnCReloaded === 'function') {
+                        window.__aseSaveShowCnCReloaded(!!enabled);
+                    } else if (window.__ASE_NATIVE_CONFIG__ && window.__ASE_NATIVE_CONFIG__.general) {
+                        window.__ASE_NATIVE_CONFIG__.general.showCnCReloaded = !!enabled;
+                    }
+                } else {
+                    try { localStorage.setItem('ase_pref_show_cncreloaded', enabled ? '1' : '0'); } catch (_) {}
+                }
+            }
 
             const sel = document.getElementById('selResizeMethod');
             let opt = document.querySelector('option[value="reloaded_ra2"]') || window._reloadedResizeOption;
@@ -72,7 +97,7 @@
         window.setCnCReloadedMode = setCnCReloadedMode;
 
         document.addEventListener("DOMContentLoaded", () => {
-            setCnCReloadedMode(window.CnCReloadedMode);
+            setCnCReloadedMode(window.CnCReloadedMode, false);
         });
     </script>
     <title>Advanced SHP Editor</title>
@@ -3224,7 +3249,7 @@
         <div id="prefUpdatesSection" class="uc-pref-card" hidden style="display: none;">
             <div class="uc-pref-header">
                 <span data-i18n="lbl_pref_updates">🔄 Updates</span>
-                <span id="prefUpdatesVersionBadge" class="uc-version-pill">v4.2.7</span>
+                <span id="prefUpdatesVersionBadge" class="uc-version-pill">v4.2.8</span>
             </div>
             <p class="uc-pref-desc" data-i18n="lbl_pref_updates_desc">
                 Check GitHub Releases for newer desktop versions of Advanced SHP Editor.
@@ -3273,7 +3298,7 @@
                     <h3 style="color: var(--accent); margin: 0; font-size: 16px; letter-spacing: 1px; font-family: monospace;" data-i18n="dlg_about_title">
                         ABOUT ADVANCED SHP EDITOR
                     </h3>
-                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.7</span>
+                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.8</span>
                 </div>
                 <div style="font-size: 12px; color: #a0aec0; margin-top: 4px; font-family: monospace;" data-i18n="lbl_about_subtitle">
                     A 2D graphics editor &amp; basic Terrain editor for Tiberian Sun &amp; Red Alert 2
@@ -3354,9 +3379,9 @@
 
         <div class="uc-version-strip">
             <div class="uc-version-compare">
-                <span id="ucCurrentVersion" class="uc-badge uc-badge-current">v4.2.7</span>
+                <span id="ucCurrentVersion" class="uc-badge uc-badge-current">v4.2.8</span>
                 <span class="uc-version-arrow" aria-hidden="true">→</span>
-                <span id="ucRemoteVersion" class="uc-badge uc-badge-remote">v4.2.7</span>
+                <span id="ucRemoteVersion" class="uc-badge uc-badge-remote">v4.2.8</span>
             </div>
             <span id="ucPublishedDate" class="uc-published-date"></span>
         </div>

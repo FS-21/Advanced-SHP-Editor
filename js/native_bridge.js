@@ -96,6 +96,13 @@ export async function nativeListenEvent(eventName, handler) {
  */
 export async function nativeExitApp() {
     if (isNativeApp()) {
+        if (typeof window !== 'undefined' && typeof window.__aseFlushConfigSave === 'function') {
+            try {
+                await window.__aseFlushConfigSave();
+            } catch (e) {
+                console.warn('[nativeExitApp] Config flush warning:', e);
+            }
+        }
         try {
             await window.__TAURI__.core.invoke('force_exit_app');
         } catch (e) {
@@ -256,6 +263,79 @@ export async function nativeResolveDroppedFiles(files, lastDir = null) {
     } catch (err) {
         console.warn('[nativeResolveDroppedFiles] Failed:', err);
         return [];
+    }
+}
+
+/**
+ * Load main INI configuration from Rust backend
+ * @returns {Promise<Object|null>}
+ */
+export async function nativeLoadAppConfig() {
+    if (!isNativeApp()) return null;
+    try {
+        return await window.__TAURI__.core.invoke('load_app_config');
+    } catch (err) {
+        console.warn('[nativeLoadAppConfig] Failed:', err);
+        return null;
+    }
+}
+
+/**
+ * Persist main INI configuration atomically via Rust backend
+ * @param {Object} config
+ * @returns {Promise<Object|null>}
+ */
+export async function nativeSaveAppConfig(config) {
+    if (!isNativeApp() || !config) return null;
+    try {
+        return await window.__TAURI__.core.invoke('save_app_config', { config });
+    } catch (err) {
+        console.warn('[nativeSaveAppConfig] Failed:', err);
+        return null;
+    }
+}
+
+/**
+ * Load Cameo Generator companion INI configuration if present on disk
+ * @returns {Promise<Object|null>}
+ */
+export async function nativeLoadCameoConfig() {
+    if (!isNativeApp()) return null;
+    try {
+        return await window.__TAURI__.core.invoke('load_cameo_config');
+    } catch (err) {
+        console.warn('[nativeLoadCameoConfig] Failed:', err);
+        return null;
+    }
+}
+
+/**
+ * Lazily save Cameo Generator companion INI configuration atomically
+ * @param {Object} config
+ * @returns {Promise<Object|null>}
+ */
+export async function nativeSaveCameoConfig(config) {
+    if (!isNativeApp() || !config) return null;
+    try {
+        return await window.__TAURI__.core.invoke('save_cameo_config', { config });
+    } catch (err) {
+        console.warn('[nativeSaveCameoConfig] Failed:', err);
+        return null;
+    }
+}
+
+/**
+ * Delete Cameo Generator companion INI file on reset
+ * @returns {Promise<boolean>}
+ */
+export async function nativeClearCameoConfig() {
+    if (!isNativeApp()) return false;
+    try {
+        await window.__TAURI__.core.invoke('clear_cameo_config');
+        return true;
+    } catch (err) {
+        console.warn('[nativeClearCameoConfig] Failed:', err);
+        return false;
     }
 }
 

@@ -9,6 +9,12 @@ import { PcxLoader } from './pcx_loader.js';
 import { exportFrameList, encodeFramesToShpBuffer, downloadFileAsBlob } from './export_helper.js';
 import { t } from './translations.js';
 import { isNativeApp, nativeReadFile, nativeWriteFile, nativeOpenFileDialog, nativeSaveFileDialog, nativeGetFileModifiedTime, nativeResolveDroppedFiles } from './native_bridge.js';
+import {
+    cfgGetLastNativeDirectory,
+    cfgSetLastNativeDirectory,
+    cfgGetDefaultCompression,
+    cfgGetDefaultCompressionTdRa
+} from './config_store.js';
 import { getRecentFilePathByName } from './menu_handlers.js';
 import { createNewTab, updateCurrentTabName, renderTabs } from './tabs.js';
 import { getDefaultDialogPaletteNode, updatePaletteSelectorUI, setActivePaletteId, recordUsage, syncPaletteSelector, closeAllPaletteMenus, base64ToBuffer, registerCustomPaletteNode } from './palette_menu.js';
@@ -374,7 +380,7 @@ export async function handleSaveShp() {
                 }
             }
             if (!filePath) {
-                const lastDir = window._lastNativeDirectory || localStorage.getItem('last_native_directory');
+                const lastDir = window._lastNativeDirectory || cfgGetLastNativeDirectory();
                 if (lastDir) {
                     const candidate = lastDir.replace(/[/\\]+$/, '') + '\\' + curTab.fileName;
                     try {
@@ -409,7 +415,7 @@ export async function handleSaveShp() {
                 const dir = filePath.substring(0, Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')));
                 if (dir) {
                     window._lastNativeDirectory = dir;
-                    try { localStorage.setItem('last_native_directory', dir); } catch (e) {}
+                    try { cfgSetLastNativeDirectory(dir); } catch (e) {}
                 }
                 if (window.renderTabs) window.renderTabs();
                 const filename = filePath.split(/[/\\]/).pop();
@@ -2732,8 +2738,7 @@ export async function openDropImagePaletteDialog(files) {
                 const clonedPal = pal.map(c => c ? { r: c.r, g: c.g, b: c.b, locked: false } : { r: 0, g: 0, b: 0, locked: false });
                 const isTdRaPal = Boolean(node && node.id && (node.id.startsWith('game_td_') || node.id.startsWith('game_ra1_')));
                 const targetShpFormat = isTdRaPal ? 'td_ra' : 'ts_ra2';
-                const rawPrefComp = parseInt(localStorage.getItem(isTdRaPal ? 'ase_pref_default_comp_td_ra' : 'ase_pref_default_comp'), 10);
-                const targetComp = Number.isFinite(rawPrefComp) ? rawPrefComp : (isTdRaPal ? 80 : 3);
+                const targetComp = isTdRaPal ? cfgGetDefaultCompressionTdRa() : cfgGetDefaultCompression();
                 createNewProject(w, h, 1, false, clonedPal, targetComp, false, targetShpFormat);
 
                 if (state.frames.length > 0 && state.frames[0]) {
@@ -3540,7 +3545,7 @@ export async function saveTmpData(forceSaveAs = false) {
                 }
             }
             if (!filePath) {
-                const lastDir = window._lastNativeDirectory || localStorage.getItem('last_native_directory');
+                const lastDir = window._lastNativeDirectory || cfgGetLastNativeDirectory();
                 if (lastDir) {
                     const candidate = lastDir.replace(/[/\\]+$/, '') + '\\' + curTab.fileName;
                     try {
@@ -3574,7 +3579,7 @@ export async function saveTmpData(forceSaveAs = false) {
                 const dir = filePath.substring(0, Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')));
                 if (dir) {
                     window._lastNativeDirectory = dir;
-                    try { localStorage.setItem('last_native_directory', dir); } catch (e) {}
+                    try { cfgSetLastNativeDirectory(dir); } catch (e) {}
                 }
                 if (window.renderTabs) window.renderTabs();
                 const fn = filePath.split(/[/\\]/).pop();

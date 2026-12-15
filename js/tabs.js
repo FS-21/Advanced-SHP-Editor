@@ -9,6 +9,7 @@ import { ShpFormat80, ShpTdRaFormat } from './shp_format.js';
 import { handleSaveShp, handleSaveAll, saveTmpData, populateTabWithShpData, populateTabWithTmpData } from './file_io.js';
 import { TmpTsFile } from './tmp_format.js';
 import { t } from './translations.js';
+import { cfgGetDefaultCompression, cfgGetStartupPalette } from './config_store.js';
 
 export function initTabs() {
     const btnNewTab = document.getElementById('btnNewTab');
@@ -134,7 +135,7 @@ export function createBackgroundTabForFile(entry, sourceTab = null) {
     tab.fileHandle = handle || null;
     tab.fileLastModified = 0;
     tab.zoom = 1;
-    tab.compression = parseInt(localStorage.getItem('ase_pref_default_comp')) || 3;
+    tab.compression = cfgGetDefaultCompression();
     tab.hasChanges = false;
     tab.history = [];
     tab.historyPtr = -1;
@@ -174,7 +175,7 @@ function createNewTabAt(index, fileName = null, blankPalette = false, shouldSwit
     tab.fileName = fileName;
     tab.isNewProject = isNewProject;
     tab.zoom = 1; // Always start new tab with default 100% zoom
-    tab.compression = parseInt(localStorage.getItem('ase_pref_default_comp')) || 3;
+    tab.compression = cfgGetDefaultCompression();
 
     if (shouldSwitch) {
         if (state._currentLoadedTab) {
@@ -386,8 +387,8 @@ export function switchTab(index) {
 }
 
 function resetToCleanDefaultTab(preservePaletteFromTab = null) {
-    const startupPalPref = localStorage.getItem('ase_pref_startup_pal');
-    const defaultComp = parseInt(localStorage.getItem('ase_pref_default_comp')) || 3;
+    const startupPalPref = cfgGetStartupPalette();
+    const defaultComp = cfgGetDefaultCompression();
     const refTab = (startupPalPref === 'none') ? null : (preservePaletteFromTab || state.tabs[0] || null);
     const cleanTab = new Tab(generateId(), null, refTab);
     state.newFileCounter = 1;

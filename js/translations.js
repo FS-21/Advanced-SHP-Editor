@@ -1,4 +1,5 @@
 import { state } from './state.js';
+import { cfgGetLanguage, cfgSetLanguage } from './config_store.js';
 
 export const TRANSLATIONS = {
     "en": {
@@ -8934,7 +8935,7 @@ const AVAILABLE_LANGUAGES = [
 let currentLanguage = "en";
 
 function loadLanguage() {
-    const saved = localStorage.getItem("shp_editor_lang");
+    const saved = cfgGetLanguage();
     if (saved && TRANSLATIONS[saved]) {
         currentLanguage = saved;
     }
@@ -8943,7 +8944,7 @@ function loadLanguage() {
 function setLanguage(lang) {
     if (TRANSLATIONS[lang]) {
         currentLanguage = lang;
-        localStorage.setItem("shp_editor_lang", lang);
+        cfgSetLanguage(lang);
         applyTranslations();
         
         // Dispatch event for other modules to refresh dynamic parts

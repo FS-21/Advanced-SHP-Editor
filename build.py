@@ -35,8 +35,9 @@ import json
 # Order is critical for dependencies
 JS_ORDER = [
     'constants.js',
-    'state.js',
     'native_bridge.js',
+    'config_store.js',
+    'state.js',
     'translations.js',
     'update_checker.js',
     'shp_td_ra_format.js',

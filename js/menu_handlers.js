@@ -32,6 +32,16 @@ import { openCameoGeneratorDialog, initCameoGenerator } from './cameo_generator.
 import { openConvertPaletteDialog } from './palette_convert.js';
 import { saveTmpSelectedTilesToFile } from './export_helper.js';
 import { isNativeApp, nativeReadFile, nativeOpenFileDialog, nativeGetFileModifiedTime } from './native_bridge.js';
+import {
+    cfgGetForceDesktopUi,
+    cfgGetStartupPalette,
+    cfgGetShowCnCReloaded,
+    cfgGetDefaultCompression,
+    cfgGetDefaultCompressionTdRa,
+    cfgGetShowGrid,
+    cfgGetShowSplash,
+    cfgSaveGeneralPrefs
+} from './config_store.js';
 import { initHotkeysUI, renderHotkeysPreferencesUI, hkCancelRecording, syncMenuShortcuts } from './hotkeys.js';
 import { uc_checkForUpdates, uc_getUpdatePrefs, uc_setCheckOnStartup } from './update_checker.js';
 
@@ -1625,9 +1635,9 @@ function setupEditMenu() {
 
 export function isDesktopApp() {
     return Boolean(
-        (typeof window !== 'undefined' && (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__ || window.IS_DESKTOP_EXE)) ||
+        (typeof window !== 'undefined' && (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_IPC__ || window.__ASE_NATIVE_CONFIG__ || window.IS_DESKTOP_EXE)) ||
         (typeof location !== 'undefined' && (location.protocol === 'tauri:' || location.hostname.includes('tauri.localhost'))) ||
-        (typeof localStorage !== 'undefined' && localStorage.getItem('force_desktop_ui') === '1')
+        cfgGetForceDesktopUi()
     );
 }
 
@@ -1686,7 +1696,7 @@ export function populateStartupPaletteOptions() {
     const selPal = document.getElementById('selPrefStartupPalette');
     if (!selPal) return;
 
-    const currentVal = localStorage.getItem('ase_pref_startup_pal') || selPal.value || 'remember';
+    const currentVal = cfgGetStartupPalette() || selPal.value || 'remember';
     selPal.innerHTML = '';
 
     const optRemember = document.createElement('option');
@@ -1704,7 +1714,7 @@ export function populateStartupPaletteOptions() {
     if (typeof GAME_PALETTES !== 'undefined') {
         const showReloaded = (typeof window.isCnCReloadedEnabled === 'function')
             ? window.isCnCReloadedEnabled()
-            : (typeof window.CnCReloadedMode !== 'undefined' ? window.CnCReloadedMode : (localStorage.getItem('ase_pref_show_cncreloaded') !== '0'));
+            : (typeof window.CnCReloadedMode !== 'undefined' ? window.CnCReloadedMode : cfgGetShowCnCReloaded());
         const gameDefs = [
             { key: 'td', label: 'Tiberian Dawn' },
             { key: 'ra1', label: 'Red Alert 1' },
@@ -1774,29 +1784,23 @@ export function openPreferencesDialog() {
 
     populateStartupPaletteOptions();
 
-    const savedComp = localStorage.getItem('ase_pref_default_comp');
     const selComp = document.getElementById('selPrefDefaultCompression');
-    if (selComp && savedComp) selComp.value = savedComp;
+    if (selComp) selComp.value = String(cfgGetDefaultCompression());
 
-    const savedCompTdRa = localStorage.getItem('ase_pref_default_comp_td_ra');
     const selCompTdRa = document.getElementById('selPrefDefaultCompressionTdRa');
-    if (selCompTdRa && savedCompTdRa !== null) selCompTdRa.value = savedCompTdRa;
+    if (selCompTdRa) selCompTdRa.value = String(cfgGetDefaultCompressionTdRa());
 
-    const savedPal = localStorage.getItem('ase_pref_startup_pal');
     const selPal = document.getElementById('selPrefStartupPalette');
-    if (selPal && savedPal) selPal.value = savedPal;
+    if (selPal) selPal.value = cfgGetStartupPalette();
 
-    const savedGrid = localStorage.getItem('ase_pref_show_grid');
     const cbGrid = document.getElementById('cbPrefShowGrid');
-    if (cbGrid && savedGrid !== null) cbGrid.checked = savedGrid === '1';
+    if (cbGrid) cbGrid.checked = cfgGetShowGrid();
 
-    const savedReloaded = localStorage.getItem('ase_pref_show_cncreloaded');
     const cbReloaded = document.getElementById('cbPrefShowCnCReloaded');
-    if (cbReloaded) cbReloaded.checked = savedReloaded === null ? true : savedReloaded === '1';
+    if (cbReloaded) cbReloaded.checked = cfgGetShowCnCReloaded();
 
-    const savedSplash = localStorage.getItem('ase_pref_show_splash');
     const cbSplash = document.getElementById('cbPrefShowSplash');
-    if (cbSplash) cbSplash.checked = savedSplash === null ? true : savedSplash !== '0';
+    if (cbSplash) cbSplash.checked = cfgGetShowSplash();
 
     const prefUpdatesSection = document.getElementById('prefUpdatesSection');
     const isNative = isNativeApp();
@@ -1849,29 +1853,23 @@ export function setupPreferencesDialog() {
 
     const saveGeneralPreferences = () => {
         const selComp = document.getElementById('selPrefDefaultCompression');
-        if (selComp) localStorage.setItem('ase_pref_default_comp', selComp.value);
-
         const selCompTdRa = document.getElementById('selPrefDefaultCompressionTdRa');
-        if (selCompTdRa) localStorage.setItem('ase_pref_default_comp_td_ra', selCompTdRa.value);
-
         const selPal = document.getElementById('selPrefStartupPalette');
-        if (selPal) localStorage.setItem('ase_pref_startup_pal', selPal.value);
-
         const cbGrid = document.getElementById('cbPrefShowGrid');
-        if (cbGrid) localStorage.setItem('ase_pref_show_grid', cbGrid.checked ? '1' : '0');
-
         const cbReloaded = document.getElementById('cbPrefShowCnCReloaded');
-        if (cbReloaded) {
-            const isEnabled = cbReloaded.checked;
-            localStorage.setItem('ase_pref_show_cncreloaded', isEnabled ? '1' : '0');
-            if (typeof window.setCnCReloadedMode === 'function') {
-                window.setCnCReloadedMode(isEnabled);
-            }
-        }
-
         const cbSplash = document.getElementById('cbPrefShowSplash');
-        if (cbSplash) {
-            localStorage.setItem('ase_pref_show_splash', cbSplash.checked ? '1' : '0');
+
+        const patch = {};
+        if (selComp) patch.defaultCompression = parseInt(selComp.value, 10);
+        if (selCompTdRa) patch.defaultCompressionTdRa = parseInt(selCompTdRa.value, 10);
+        if (selPal) patch.startupPalette = selPal.value;
+        if (cbGrid) patch.showGrid = cbGrid.checked;
+        if (cbReloaded) patch.showCnCReloaded = cbReloaded.checked;
+        if (cbSplash) patch.showSplash = cbSplash.checked;
+        cfgSaveGeneralPrefs(patch);
+
+        if (cbReloaded && typeof window.setCnCReloadedMode === 'function') {
+            window.setCnCReloadedMode(cbReloaded.checked, false);
         }
 
         const cbCheckUpdates = document.getElementById('cbPrefCheckUpdatesStartup');
@@ -1919,9 +1917,8 @@ export function setupPreferencesDialog() {
     if (cbReloaded) {
         cbReloaded.onchange = () => {
             const isEnabled = cbReloaded.checked;
-            localStorage.setItem('ase_pref_show_cncreloaded', isEnabled ? '1' : '0');
             if (typeof window.setCnCReloadedMode === 'function') {
-                window.setCnCReloadedMode(isEnabled);
+                window.setCnCReloadedMode(isEnabled, true);
             }
         };
     }

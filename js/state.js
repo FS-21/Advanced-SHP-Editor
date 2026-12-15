@@ -1,3 +1,5 @@
+import { cfgGetShowGrid } from './config_store.js';
+
 export const TRANSPARENT_COLOR = 65535; // Value beyond 0-255 palette indices
 
 export class Tab {
@@ -68,7 +70,7 @@ export class Tab {
         this.scaleHandleIdx = null;
         this.history = [];
         this.historyPtr = -1;
-        this.showGrid = localStorage.getItem('ase_pref_show_grid') === '1';
+        this.showGrid = cfgGetShowGrid();
         this.gridColor = 'light';
         this.showSidePanel = false;
         this.paletteVersion = 0;

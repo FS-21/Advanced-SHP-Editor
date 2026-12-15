@@ -5,6 +5,7 @@
 
 import { isNativeApp, nativeOpenUrl } from './native_bridge.js';
 import { t } from './translations.js';
+import { cfgGetUpdatePrefs, cfgSaveUpdatePrefs } from './config_store.js';
 
 const _UC_REPO = 'FS-21/Advanced-SHP-Editor';
 const _UC_API_URL = `https://api.github.com/repos/${_UC_REPO}/releases/latest`;
@@ -113,36 +114,11 @@ export function uc_compareVersions(remoteTag, localVersion) {
 }
 
 export function uc_getUpdatePrefs() {
-    const defaults = {
-        checkOnStartup: true,
-        skippedVersion: '',
-        lastCheckTs: 0
-    };
-    try {
-        const raw = localStorage.getItem(_UC_STORAGE_KEY);
-        if (!raw) return defaults;
-        const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return defaults;
-        return {
-            checkOnStartup: parsed.checkOnStartup !== false,
-            skippedVersion: typeof parsed.skippedVersion === 'string' ? parsed.skippedVersion : '',
-            lastCheckTs: (typeof parsed.lastCheckTs === 'number' && Number.isFinite(parsed.lastCheckTs)) ? parsed.lastCheckTs : 0
-        };
-    } catch (_) {
-        return defaults;
-    }
+    return cfgGetUpdatePrefs();
 }
 
 function _ucSavePrefs(prefs) {
-    try {
-        localStorage.setItem(_UC_STORAGE_KEY, JSON.stringify({
-            checkOnStartup: prefs.checkOnStartup !== false,
-            skippedVersion: typeof prefs.skippedVersion === 'string' ? prefs.skippedVersion : '',
-            lastCheckTs: (typeof prefs.lastCheckTs === 'number' && Number.isFinite(prefs.lastCheckTs)) ? prefs.lastCheckTs : 0
-        }));
-    } catch (_) {
-        // Storage unavailable
-    }
+    cfgSaveUpdatePrefs(prefs);
 }
 
 export function uc_setCheckOnStartup(enabled) {

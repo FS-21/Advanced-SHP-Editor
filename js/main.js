@@ -61,6 +61,14 @@ import {
     nativeOpenUrl, nativeGetFileModifiedTime, nativeResolveDroppedFiles
 } from './native_bridge.js';
 import { uc_initUpdateChecker } from './update_checker.js';
+import {
+    cfgGetShowSplash,
+    cfgGetShowGrid,
+    cfgGetDefaultCompression,
+    cfgGetDefaultCompressionTdRa,
+    cfgGetLastNativeDirectory,
+    cfgSetLastNativeDirectory
+} from './config_store.js';
 
 
 // Toggle UI visibility based on whether project is loaded
@@ -130,7 +138,7 @@ function init() {
     window.state = state;
     let showSplash = true;
     try {
-        showSplash = localStorage.getItem('ase_pref_show_splash') !== '0';
+        showSplash = cfgGetShowSplash();
     } catch (e) {}
     if (!showSplash) hideSplash(true);
     try {
@@ -2208,7 +2216,7 @@ function setupEventListeners() {
     }
 
     if (elements.btnToggleGrid) {
-        if (localStorage.getItem('ase_pref_show_grid') === '1') {
+        if (cfgGetShowGrid()) {
             state.showGrid = true;
         }
         elements.btnToggleGrid.onclick = () => {
@@ -2602,15 +2610,13 @@ function syncNewShpCompressionOptions(shpFormat) {
             <option value="80">${t('opt_compression_80') || 'Format 80 (LCW)'}</option>
             <option value="0">${t('opt_compression_0') || 'Format 0 (Uncompressed)'}</option>
         `;
-        const savedTdComp = localStorage.getItem('ase_pref_default_comp_td_ra');
-        compEl.value = (savedTdComp === '0' || savedTdComp === '80') ? savedTdComp : '80';
+        compEl.value = String(cfgGetDefaultCompressionTdRa());
     } else {
         compEl.innerHTML = `
             <option value="3">${t('opt_compression_3') || 'Type 3 (RLE)'}</option>
             <option value="1">${t('opt_compression_1') || 'Type 1 (Uncompressed)'}</option>
         `;
-        const savedTsComp = localStorage.getItem('ase_pref_default_comp');
-        compEl.value = (savedTsComp === '1' || savedTsComp === '3') ? savedTsComp : '3';
+        compEl.value = String(cfgGetDefaultCompression());
     }
 }
 
@@ -3169,7 +3175,7 @@ export async function openFilesBatch(files, fileHandles = [], filePaths = []) {
                 }
             }
             if (!filePath) {
-                const lastDir = window._lastNativeDirectory || localStorage.getItem('last_native_directory');
+                const lastDir = window._lastNativeDirectory || cfgGetLastNativeDirectory();
                 if (lastDir) {
                     const candidate = lastDir.replace(/[/\\]+$/, '') + '\\' + file.name;
                     try {
@@ -3186,7 +3192,7 @@ export async function openFilesBatch(files, fileHandles = [], filePaths = []) {
             const dir = filePath.substring(0, Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')));
             if (dir) {
                 window._lastNativeDirectory = dir;
-                try { localStorage.setItem('last_native_directory', dir); } catch (e) {}
+                try { cfgSetLastNativeDirectory(dir); } catch (e) {}
             }
         }
 
@@ -3536,7 +3542,7 @@ document.addEventListener('drop', async (e) => {
     let filePaths = files.map(f => f.path || null);
     if (isNativeApp()) {
         try {
-            const lastDir = window._lastNativeDirectory || localStorage.getItem('last_native_directory') || null;
+            const lastDir = window._lastNativeDirectory || cfgGetLastNativeDirectory() || null;
             const resolved = await nativeResolveDroppedFiles(files, lastDir);
             if (Array.isArray(resolved) && resolved.length === files.length) {
                 filePaths = resolved.map((p, idx) => p || filePaths[idx] || null);

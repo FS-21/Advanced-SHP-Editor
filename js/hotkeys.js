@@ -1,4 +1,5 @@
 import { t } from './translations.js';
+import { cfgGetHotkeyOverrides, cfgSaveHotkeyOverrides } from './config_store.js';
 
 const _hkStorageKey = 'ase_custom_hotkeys_v1';
 
@@ -93,16 +94,13 @@ function _hkLoadBindings() {
         _hkBindings[a.id] = a.defaultCombo;
     });
     try {
-        const raw = localStorage.getItem(_hkStorageKey);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-                Object.entries(parsed).forEach(([id, combo]) => {
-                    if (_hkActionMap.has(id) && typeof combo === 'string') {
-                        _hkBindings[id] = combo;
-                    }
-                });
-            }
+        const parsed = cfgGetHotkeyOverrides();
+        if (parsed && typeof parsed === 'object') {
+            Object.entries(parsed).forEach(([id, combo]) => {
+                if (_hkActionMap.has(id) && typeof combo === 'string') {
+                    _hkBindings[id] = combo;
+                }
+            });
         }
     } catch (err) {
         console.warn('[Hotkeys] Failed to load custom bindings:', err);
@@ -117,11 +115,7 @@ function _hkSaveBindings() {
                 overrides[a.id] = _hkBindings[a.id];
             }
         });
-        if (Object.keys(overrides).length === 0) {
-            localStorage.removeItem(_hkStorageKey);
-        } else {
-            localStorage.setItem(_hkStorageKey, JSON.stringify(overrides));
-        }
+        cfgSaveHotkeyOverrides(overrides);
     } catch (err) {
         console.warn('[Hotkeys] Failed to save custom bindings:', err);
     }

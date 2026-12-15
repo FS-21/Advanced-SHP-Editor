@@ -9,6 +9,13 @@ import { applyPaletteById, registerAndApplyCustomPalette } from './palette_menu.
 import { pushHistory } from './history.js';
 import { t } from './translations.js';
 import { isNativeApp, nativeWriteClipboardImage } from './native_bridge.js';
+import {
+    cfgLoadCameoConfig,
+    cfgSaveCameoState,
+    cfgSaveCameoImage,
+    cfgClearCameoConfig,
+    cfgFlushCameoConfig
+} from './config_store.js';
 
 // ============================================================================
 // EMBEDDED OFFLINE ASSETS (100% Self-Contained, Zero Network Dependencies)
@@ -192,51 +199,54 @@ const cgState = {
     lastActivePalette: null
 };
 
-const CG_STORAGE_KEY_STATE = 'ase_cameo_generator_state_v1';
-const CG_STORAGE_KEY_IMAGE = 'ase_cameo_generator_image_v1';
+let _cachedCameoSourceImage = null;
+
+function _buildCameoStatePayload() {
+    return {
+        gameType: cgState.gameType,
+        previewZoomPct: cgState.previewZoomPct,
+        showGrid: cgState.showGrid,
+        paletteMode: cgState.paletteMode,
+        customPalette: _customPalette,
+        customPaletteName: _customPaletteName,
+        resample: cgState.resample,
+        flip: cgState.flip,
+        panX: cgState.panX,
+        panY: cgState.panY,
+        zoomPct: cgState.zoomPct,
+        brightness: cgState.brightness,
+        contrast: cgState.contrast,
+        textLines: cgState.textLines,
+        textBgDarkness: cgState.textBgDarkness,
+        textShadow: cgState.textShadow,
+        glass: cgState.glass,
+        bevel: cgState.bevel,
+        cornerMask: cgState.cornerMask,
+        veteran: cgState.veteran,
+        fakeBanner: cgState.fakeBanner,
+        darkCorners: cgState.darkCorners,
+        badgeUpgrade: cgState.badgeUpgrade,
+        badgeAmphibious: cgState.badgeAmphibious,
+        badgeJumpjet: cgState.badgeJumpjet,
+        elementOffsets: cgState.elementOffsets,
+        elementOrder: cgState.elementOrder,
+        hiddenElements: cgState.hiddenElements
+    };
+}
 
 function saveCameoStateToStorage() {
     try {
-        const payload = {
-            gameType: cgState.gameType,
-            previewZoomPct: cgState.previewZoomPct,
-            showGrid: cgState.showGrid,
-            paletteMode: cgState.paletteMode,
-            customPalette: _customPalette,
-            customPaletteName: _customPaletteName,
-            resample: cgState.resample,
-            flip: cgState.flip,
-            panX: cgState.panX,
-            panY: cgState.panY,
-            zoomPct: cgState.zoomPct,
-            brightness: cgState.brightness,
-            contrast: cgState.contrast,
-            textLines: cgState.textLines,
-            textBgDarkness: cgState.textBgDarkness,
-            textShadow: cgState.textShadow,
-            glass: cgState.glass,
-            bevel: cgState.bevel,
-            cornerMask: cgState.cornerMask,
-            veteran: cgState.veteran,
-            fakeBanner: cgState.fakeBanner,
-            darkCorners: cgState.darkCorners,
-            badgeUpgrade: cgState.badgeUpgrade,
-            badgeAmphibious: cgState.badgeAmphibious,
-            badgeJumpjet: cgState.badgeJumpjet,
-            elementOffsets: cgState.elementOffsets,
-            elementOrder: cgState.elementOrder,
-            hiddenElements: cgState.hiddenElements
-        };
-        localStorage.setItem(CG_STORAGE_KEY_STATE, JSON.stringify(payload));
+        cfgSaveCameoState(_buildCameoStatePayload(), _cachedCameoSourceImage);
     } catch (err) {
-        console.warn('[CameoGenerator] Could not save state to localStorage:', err);
+        console.warn('[CameoGenerator] Could not save state to storage:', err);
     }
 }
 
 function saveCameoImageToStorage() {
     try {
         if (!cgState.srcImageData) {
-            localStorage.removeItem(CG_STORAGE_KEY_IMAGE);
+            _cachedCameoSourceImage = null;
+            cfgSaveCameoImage(_buildCameoStatePayload(), null);
             return;
         }
         const { width, height } = cgState.srcImageData;
@@ -246,108 +256,110 @@ function saveCameoImageToStorage() {
         c.height = height;
         c.getContext('2d').putImageData(cgState.srcImageData, 0, 0);
         const dataUrl = c.toDataURL('image/png');
-        localStorage.setItem(CG_STORAGE_KEY_IMAGE, JSON.stringify({
+        _cachedCameoSourceImage = {
             label: cgState.srcLabel || `${width}×${height}`,
             dataUrl
-        }));
+        };
+        cfgSaveCameoImage(_buildCameoStatePayload(), _cachedCameoSourceImage);
     } catch (err) {
-        console.warn('[CameoGenerator] Could not save source image to localStorage:', err);
+        console.warn('[CameoGenerator] Could not save source image to storage:', err);
     }
 }
 
 function loadCameoStateFromStorage() {
+    const loaded = cfgLoadCameoConfig();
+    if (!loaded) return;
+
     try {
-        const raw = localStorage.getItem(CG_STORAGE_KEY_STATE);
-        if (raw) {
-            const s = JSON.parse(raw);
-            if (s && typeof s === 'object') {
-                cgState.gameType = (s.gameType === 'ts') ? 'ts' : 'ra2';
-                cgState.previewZoomPct = (typeof s.previewZoomPct === 'number') ? Math.max(50, Math.min(2000, s.previewZoomPct)) : 100;
-                cgState.showGrid = !!s.showGrid;
-                cgState.paletteMode = ['full', 'ra2', 'ts', 'custom'].includes(s.paletteMode) ? s.paletteMode : 'full';
-                if (Array.isArray(s.customPalette) && s.customPalette.length === 256) {
-                    _customPalette = s.customPalette.map(c => c ? { r: c.r || 0, g: c.g || 0, b: c.b || 0 } : { r: 0, g: 0, b: 0 });
-                    _customPaletteName = s.customPaletteName || 'Custom';
-                }
-                cgState.resample = s.resample || 'smart';
-                cgState.flip = ['none', 'h', 'v'].includes(s.flip) ? s.flip : 'none';
-                cgState.panX = (typeof s.panX === 'number') ? s.panX : 0;
-                cgState.panY = (typeof s.panY === 'number') ? s.panY : 0;
-                cgState.zoomPct = (typeof s.zoomPct === 'number') ? Math.max(1, Math.min(800, s.zoomPct)) : 100;
-                cgState.brightness = (typeof s.brightness === 'number') ? Math.max(-100, Math.min(100, s.brightness)) : 0;
-                cgState.contrast = (typeof s.contrast === 'number') ? Math.max(-100, Math.min(100, s.contrast)) : 0;
+        const s = loaded.state;
+        if (s && typeof s === 'object') {
+            cgState.gameType = (s.gameType === 'ts') ? 'ts' : 'ra2';
+            cgState.previewZoomPct = (typeof s.previewZoomPct === 'number') ? Math.max(50, Math.min(2000, s.previewZoomPct)) : 100;
+            cgState.showGrid = !!s.showGrid;
+            cgState.paletteMode = ['full', 'ra2', 'ts', 'custom'].includes(s.paletteMode) ? s.paletteMode : 'full';
+            if (Array.isArray(s.customPalette) && s.customPalette.length === 256) {
+                _customPalette = s.customPalette.map(c => c ? { r: c.r || 0, g: c.g || 0, b: c.b || 0 } : { r: 0, g: 0, b: 0 });
+                _customPaletteName = s.customPaletteName || 'Custom';
+            }
+            cgState.resample = s.resample || 'smart';
+            cgState.flip = ['none', 'h', 'v'].includes(s.flip) ? s.flip : 'none';
+            cgState.panX = (typeof s.panX === 'number') ? s.panX : 0;
+            cgState.panY = (typeof s.panY === 'number') ? s.panY : 0;
+            cgState.zoomPct = (typeof s.zoomPct === 'number') ? Math.max(1, Math.min(800, s.zoomPct)) : 100;
+            cgState.brightness = (typeof s.brightness === 'number') ? Math.max(-100, Math.min(100, s.brightness)) : 0;
+            cgState.contrast = (typeof s.contrast === 'number') ? Math.max(-100, Math.min(100, s.contrast)) : 0;
 
-                if (Array.isArray(s.textLines) && s.textLines.length >= 2) {
-                    const total = s.textLines.length;
-                    cgState.textLines = s.textLines.map((l, idx) => ({
-                        id: (typeof l.id === 'number') ? l.id : (idx + 1),
-                        text: String(l.text || ''),
-                        style: l.style || 'ra2_grad',
-                        customColor: l.customColor || '#fcfcfc',
-                        align: l.align || 'center',
-                        removable: idx < total - 2,
-                        offsetX: Number(l.offsetX) || 0,
-                        offsetY: Number(l.offsetY) || 0
-                    }));
-                    _nextLineId = Math.max(3, ...cgState.textLines.map(l => (l.id || 0) + 1));
-                }
+            if (Array.isArray(s.textLines) && s.textLines.length >= 2) {
+                const total = s.textLines.length;
+                cgState.textLines = s.textLines.map((l, idx) => ({
+                    id: (typeof l.id === 'number') ? l.id : (idx + 1),
+                    text: String(l.text || ''),
+                    style: l.style || 'ra2_grad',
+                    customColor: l.customColor || '#fcfcfc',
+                    align: l.align || 'center',
+                    removable: idx < total - 2,
+                    offsetX: Number(l.offsetX) || 0,
+                    offsetY: Number(l.offsetY) || 0
+                }));
+                _nextLineId = Math.max(3, ...cgState.textLines.map(l => (l.id || 0) + 1));
+            }
 
-                cgState.textBgDarkness = (typeof s.textBgDarkness === 'number') ? Math.max(0, Math.min(100, s.textBgDarkness)) : 38;
-                cgState.textShadow = (typeof s.textShadow === 'boolean') ? s.textShadow : true;
-                cgState.glass = s.glass || 'another_glass';
-                cgState.bevel = s.bevel || 'ra2_edges';
-                cgState.cornerMask = s.cornerMask || 'shp_blue';
-                cgState.veteran = s.veteran || 'none';
-                cgState.fakeBanner = s.fakeBanner || 'none';
-                cgState.darkCorners = (typeof s.darkCorners === 'boolean') ? s.darkCorners : true;
-                cgState.badgeUpgrade = !!s.badgeUpgrade;
-                cgState.badgeAmphibious = !!s.badgeAmphibious;
-                cgState.badgeJumpjet = !!s.badgeJumpjet;
+            cgState.textBgDarkness = (typeof s.textBgDarkness === 'number') ? Math.max(0, Math.min(100, s.textBgDarkness)) : 38;
+            cgState.textShadow = (typeof s.textShadow === 'boolean') ? s.textShadow : true;
+            cgState.glass = s.glass || 'another_glass';
+            cgState.bevel = s.bevel || 'ra2_edges';
+            cgState.cornerMask = s.cornerMask || 'shp_blue';
+            cgState.veteran = s.veteran || 'none';
+            cgState.fakeBanner = s.fakeBanner || 'none';
+            cgState.darkCorners = (typeof s.darkCorners === 'boolean') ? s.darkCorners : true;
+            cgState.badgeUpgrade = !!s.badgeUpgrade;
+            cgState.badgeAmphibious = !!s.badgeAmphibious;
+            cgState.badgeJumpjet = !!s.badgeJumpjet;
 
-                const defOffsets = createDefaultElementOffsets();
-                if (s.elementOffsets && typeof s.elementOffsets === 'object') {
-                    for (const k of Object.keys(defOffsets)) {
-                        if (s.elementOffsets[k] && typeof s.elementOffsets[k] === 'object') {
-                            defOffsets[k] = {
-                                x: Number(s.elementOffsets[k].x) || 0,
-                                y: Number(s.elementOffsets[k].y) || 0
-                            };
-                        }
+            const defOffsets = createDefaultElementOffsets();
+            if (s.elementOffsets && typeof s.elementOffsets === 'object') {
+                for (const k of Object.keys(defOffsets)) {
+                    if (s.elementOffsets[k] && typeof s.elementOffsets[k] === 'object') {
+                        defOffsets[k] = {
+                            x: Number(s.elementOffsets[k].x) || 0,
+                            y: Number(s.elementOffsets[k].y) || 0
+                        };
                     }
                 }
-                cgState.elementOffsets = defOffsets;
-                cgState.elementOrder = Array.isArray(s.elementOrder) ? s.elementOrder.slice() : createDefaultElementOrder(cgState.textLines);
-                ensureCanonicalElementOrder();
-                cgState.hiddenElements = (s.hiddenElements && typeof s.hiddenElements === 'object') ? { ...s.hiddenElements } : {};
             }
+            cgState.elementOffsets = defOffsets;
+            cgState.elementOrder = Array.isArray(s.elementOrder) ? s.elementOrder.slice() : createDefaultElementOrder(cgState.textLines);
+            ensureCanonicalElementOrder();
+            cgState.hiddenElements = (s.hiddenElements && typeof s.hiddenElements === 'object') ? { ...s.hiddenElements } : {};
         }
     } catch (err) {
-        console.warn('[CameoGenerator] Could not load state from localStorage:', err);
+        console.warn('[CameoGenerator] Could not load state from storage:', err);
     }
 
     try {
-        const rawImg = localStorage.getItem(CG_STORAGE_KEY_IMAGE);
-        if (rawImg) {
-            const parsed = JSON.parse(rawImg);
-            if (parsed && parsed.dataUrl) {
-                const img = new Image();
-                img.onload = () => {
-                    const c = document.createElement('canvas');
-                    c.width = img.naturalWidth || img.width;
-                    c.height = img.naturalHeight || img.height;
-                    const ctx = c.getContext('2d');
-                    ctx.drawImage(img, 0, 0);
-                    invalidateScaleCache();
-                    cgState.srcImageData = ctx.getImageData(0, 0, c.width, c.height);
-                    cgState.srcLabel = parsed.label || `${c.width}×${c.height}`;
-                    syncUiFromState();
-                    updateCameoPreview();
-                };
-                img.src = parsed.dataUrl;
-            }
+        const parsed = loaded.sourceImage;
+        if (parsed && parsed.dataUrl) {
+            _cachedCameoSourceImage = {
+                label: parsed.label || '',
+                dataUrl: parsed.dataUrl
+            };
+            const img = new Image();
+            img.onload = () => {
+                const c = document.createElement('canvas');
+                c.width = img.naturalWidth || img.width;
+                c.height = img.naturalHeight || img.height;
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                invalidateScaleCache();
+                cgState.srcImageData = ctx.getImageData(0, 0, c.width, c.height);
+                cgState.srcLabel = parsed.label || `${c.width}×${c.height}`;
+                syncUiFromState(false);
+                updateCameoPreview(false);
+            };
+            img.src = parsed.dataUrl;
         }
     } catch (err) {
-        console.warn('[CameoGenerator] Could not load source image from localStorage:', err);
+        console.warn('[CameoGenerator] Could not load source image from storage:', err);
     }
 }
 
@@ -1657,7 +1669,7 @@ export function updatePreviewZoomUI() {
     }
 }
 
-export async function updateCameoPreview() {
+export async function updateCameoPreview(persist = true) {
     const { imgData, W, H } = await compositeCameoCanvas();
     const previewCanvas = document.getElementById('cgPreviewCanvas');
     if (!previewCanvas) return;
@@ -1675,7 +1687,9 @@ export async function updateCameoPreview() {
     previewCanvas.style.height = `${Math.max(1, Math.round(H * scale)) / dpr}px`;
 
     renderActiveElementsListUI();
-    saveCameoStateToStorage();
+    if (persist) {
+        saveCameoStateToStorage();
+    }
 }
 
 export function renderTextLinesUI() {
@@ -2111,7 +2125,7 @@ export function syncImageTransformInputs() {
     }
 }
 
-export function syncUiFromState() {
+export function syncUiFromState(persist = true) {
     const setVal = (id, v) => {
         const el = document.getElementById(id);
         if (el) el.value = String(v);
@@ -2168,7 +2182,9 @@ export function syncUiFromState() {
     updatePreviewZoomUI();
     renderTextLinesUI();
     renderActiveElementsListUI();
-    saveCameoStateToStorage();
+    if (persist) {
+        saveCameoStateToStorage();
+    }
 }
 
 export function applyGameTypeDefaults(gameType) {
@@ -2236,14 +2252,14 @@ export function resetAllWindowState() {
     cgState.elementOrder = createDefaultElementOrder(cgState.textLines);
     cgState.hiddenElements = {};
     cgState.layerOverrides = {};
+    _cachedCameoSourceImage = null;
 
     try {
-        localStorage.removeItem(CG_STORAGE_KEY_STATE);
-        localStorage.removeItem(CG_STORAGE_KEY_IMAGE);
+        cfgClearCameoConfig();
     } catch (e) {}
 
-    syncUiFromState();
-    updateCameoPreview();
+    syncUiFromState(false);
+    updateCameoPreview(false);
 }
 
 export async function loadImageFromFile(file) {
@@ -4517,6 +4533,7 @@ export function initCameoGenerator() {
 
     const btnClose = document.getElementById('cgBtnClose');
     if (btnClose) btnClose.onclick = () => dlg.close();
+    dlg.addEventListener('close', () => cfgFlushCameoConfig());
 
     const btnResetWindow = document.getElementById('cgBtnResetWindow');
     if (btnResetWindow) {
@@ -4935,7 +4952,7 @@ export async function openCameoGeneratorDialog() {
         window.refreshAllPaletteMenus();
     }
 
-    syncFromActiveEditorLayers();
+    const syncedFromEditor = syncFromActiveEditorLayers();
 
     const { W, H } = getCameoDims();
     const btnInsert = document.getElementById('cgBtnInsertFrame');
@@ -4944,7 +4961,7 @@ export async function openCameoGeneratorDialog() {
         btnInsert.style.display = canInsert ? 'inline-flex' : 'none';
     }
 
-    syncUiFromState();
+    syncUiFromState(Boolean(syncedFromEditor));
 
     if (typeof dlg.showModal === 'function') {
         if (!dlg.open) dlg.showModal();
@@ -4952,7 +4969,7 @@ export async function openCameoGeneratorDialog() {
         dlg.setAttribute('open', '');
     }
 
-    await updateCameoPreview();
+    await updateCameoPreview(Boolean(syncedFromEditor));
 }
 
 window.openCameoGeneratorDialog = openCameoGeneratorDialog;

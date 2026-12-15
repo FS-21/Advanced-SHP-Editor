@@ -8,11 +8,18 @@ import { state } from './state.js';
 import { syncImporterPalette } from './import_shp.js';
 import { syncTmpImporterPalette } from './import_tmp.js';
 import { isNativeApp, nativeSaveFileDialog, nativeWriteFile } from './native_bridge.js';
+import {
+    cfgLoadPaletteLibrary,
+    cfgSavePaletteLibrary,
+    cfgGetShowCnCReloaded,
+    cfgSetShowCnCReloaded,
+    cfgGetStartupPalette
+} from './config_store.js';
 import { downloadFileAsBlob } from './export_helper.js';
 
 
 // palette_menu.js — Palette Library & Palettes Menu Manager
-// Provides: PaletteLibrary (localStorage), menu rendering, Custom Palette Manager dialog
+// Provides: PaletteLibrary (INI in desktop / browser storage on web), menu rendering, Custom Palette Manager dialog
 
 // ─────────────────────────────────────────────────────────────
 // STORAGE KEY & DEFAULTS
@@ -36,18 +43,13 @@ function _defaultLib() {
 
 function loadLibrary() {
     try {
-        const raw = localStorage.getItem(PAL_LIB_KEY);
-        if (raw) {
-            _lib = JSON.parse(raw);
-            if (!_lib.custom) _lib.custom = [];
-            if (!_lib.lastUsed) _lib.lastUsed = [];
-            if (!_lib.usageCount) _lib.usageCount = {};
-            if (!_lib.pinned) _lib.pinned = [];
-        } else {
-            _lib = _defaultLib();
-        }
+        _lib = cfgLoadPaletteLibrary();
+        if (!_lib.custom) _lib.custom = [];
+        if (!_lib.lastUsed) _lib.lastUsed = [];
+        if (!_lib.usageCount) _lib.usageCount = {};
+        if (!_lib.pinned) _lib.pinned = [];
     } catch (e) {
-        console.error('PaletteLibrary: failed to load from localStorage', e);
+        console.error('PaletteLibrary: failed to load from storage', e);
         _lib = _defaultLib();
     }
     return _lib;
@@ -55,9 +57,9 @@ function loadLibrary() {
 
 function saveLibrary() {
     try {
-        localStorage.setItem(PAL_LIB_KEY, JSON.stringify(_lib));
+        cfgSavePaletteLibrary(_lib);
     } catch (e) {
-        console.error('PaletteLibrary: failed to save to localStorage', e);
+        console.error('PaletteLibrary: failed to save to storage', e);
         if (e.name === 'QuotaExceededError') {
             alert(t('msg_pal_storage_full'));
         }
@@ -334,8 +336,7 @@ export function isCnCReloadedEnabled() {
     if (typeof window.CnCReloadedMode !== 'undefined') {
         return !!window.CnCReloadedMode;
     }
-    const saved = localStorage.getItem('ase_pref_show_cncreloaded');
-    return saved === null ? true : saved === '1';
+    return cfgGetShowCnCReloaded();
 }
 window.isCnCReloadedEnabled = isCnCReloadedEnabled;
 
@@ -1628,9 +1629,11 @@ function refreshAllPaletteMenus() {
     });
 }
 
-export function setCnCReloadedMode(enabled) {
+export function setCnCReloadedMode(enabled, persist = true) {
     window.CnCReloadedMode = !!enabled;
-    localStorage.setItem('ase_pref_show_cncreloaded', enabled ? '1' : '0');
+    if (persist) {
+        cfgSetShowCnCReloaded(enabled);
+    }
 
     // 1. Hide or show top-level palette submenu
     const mnu = document.getElementById('palMenuCnCReloadedContainer');
@@ -2111,10 +2114,10 @@ export function setupPaletteMenu() {
 
     // Initial render
     refreshAllPaletteMenus();
-    setCnCReloadedMode(isCnCReloadedEnabled());
+    setCnCReloadedMode(isCnCReloadedEnabled(), false);
 
     // Palette at startup according to user preference
-    const startupPalPref = localStorage.getItem('ase_pref_startup_pal');
+    const startupPalPref = cfgGetStartupPalette();
     if (startupPalPref === 'none') {
         // User explicitly wants to start without any loaded palette (blank palette)
         renderPalette();
