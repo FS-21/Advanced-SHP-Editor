@@ -161,6 +161,12 @@ export function initImportShp(onConfirm) {
         elements.importShpDialog.close();
     };
 
+    if (elements.importShpDialog) {
+        elements.importShpDialog.addEventListener('close', () => {
+            shp_stopAnimation();
+        });
+    }
+
     elements.btnConfirmImpShp.onclick = () => {
         if (onConfirm) onConfirm(impShpData, impShpPalette, _lastImpShpPaletteNodeId);
         shp_stopAnimation();

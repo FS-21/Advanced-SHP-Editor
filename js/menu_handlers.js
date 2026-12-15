@@ -33,6 +33,7 @@ import { openConvertPaletteDialog } from './palette_convert.js';
 import { saveTmpSelectedTilesToFile } from './export_helper.js';
 import { isNativeApp, nativeReadFile, nativeOpenFileDialog, nativeGetFileModifiedTime } from './native_bridge.js';
 import { initHotkeysUI, renderHotkeysPreferencesUI, hkCancelRecording, syncMenuShortcuts } from './hotkeys.js';
+import { uc_checkForUpdates, uc_getUpdatePrefs, uc_setCheckOnStartup } from './update_checker.js';
 
 
 
@@ -1641,6 +1642,29 @@ export function checkDesktopIntegration() {
     const assocSection = document.getElementById('prefAssociationsSection');
     if (assocSection) assocSection.style.display = isDesktop ? 'block' : 'none';
 
+    // Update checker UI is strictly gated to native Tauri desktop builds.
+    const isNative = isNativeApp();
+    const menuCheckUpdates = document.getElementById('menuCheckUpdates');
+    if (menuCheckUpdates) {
+        menuCheckUpdates.hidden = !isNative;
+        menuCheckUpdates.style.display = isNative ? '' : 'none';
+    }
+    const btnAboutCheckUpdates = document.getElementById('btnAboutCheckUpdates');
+    if (btnAboutCheckUpdates) {
+        btnAboutCheckUpdates.hidden = !isNative;
+        btnAboutCheckUpdates.style.display = isNative ? '' : 'none';
+    }
+    const aboutUpdateStatus = document.getElementById('aboutUpdateStatus');
+    if (aboutUpdateStatus && !isNative) {
+        aboutUpdateStatus.hidden = true;
+        aboutUpdateStatus.style.display = 'none';
+    }
+    const prefUpdatesSection = document.getElementById('prefUpdatesSection');
+    if (prefUpdatesSection) {
+        prefUpdatesSection.hidden = !isNative;
+        prefUpdatesSection.style.display = isNative ? '' : 'none';
+    }
+
 }
 
 async function invokeTauri(cmd, args = {}) {
@@ -1774,6 +1798,19 @@ export function openPreferencesDialog() {
     const cbSplash = document.getElementById('cbPrefShowSplash');
     if (cbSplash) cbSplash.checked = savedSplash === null ? true : savedSplash !== '0';
 
+    const prefUpdatesSection = document.getElementById('prefUpdatesSection');
+    const isNative = isNativeApp();
+    if (prefUpdatesSection) {
+        prefUpdatesSection.hidden = !isNative;
+        prefUpdatesSection.style.display = isNative ? '' : 'none';
+    }
+    if (isNative && typeof uc_getUpdatePrefs === 'function') {
+        const cbCheckUpdates = document.getElementById('cbPrefCheckUpdatesStartup');
+        if (cbCheckUpdates) {
+            cbCheckUpdates.checked = uc_getUpdatePrefs().checkOnStartup !== false;
+        }
+    }
+
     if (typeof renderHotkeysPreferencesUI === 'function') {
         renderHotkeysPreferencesUI();
     }
@@ -1836,6 +1873,11 @@ export function setupPreferencesDialog() {
         if (cbSplash) {
             localStorage.setItem('ase_pref_show_splash', cbSplash.checked ? '1' : '0');
         }
+
+        const cbCheckUpdates = document.getElementById('cbPrefCheckUpdatesStartup');
+        if (cbCheckUpdates && isNativeApp() && typeof uc_setCheckOnStartup === 'function') {
+            uc_setCheckOnStartup(cbCheckUpdates.checked);
+        }
     };
 
     const tabBtns = dlg.querySelectorAll('.pref-tab-btn');
@@ -1880,6 +1922,24 @@ export function setupPreferencesDialog() {
             localStorage.setItem('ase_pref_show_cncreloaded', isEnabled ? '1' : '0');
             if (typeof window.setCnCReloadedMode === 'function') {
                 window.setCnCReloadedMode(isEnabled);
+            }
+        };
+    }
+
+    const cbCheckUpdates = document.getElementById('cbPrefCheckUpdatesStartup');
+    if (cbCheckUpdates) {
+        cbCheckUpdates.onchange = () => {
+            if (isNativeApp() && typeof uc_setCheckOnStartup === 'function') {
+                uc_setCheckOnStartup(cbCheckUpdates.checked);
+            }
+        };
+    }
+
+    const btnPrefCheckUpdates = document.getElementById('btnPrefCheckUpdates');
+    if (btnPrefCheckUpdates) {
+        btnPrefCheckUpdates.onclick = () => {
+            if (isNativeApp() && typeof uc_checkForUpdates === 'function') {
+                uc_checkForUpdates({ manual: true, source: 'preferences' });
             }
         };
     }
@@ -1950,6 +2010,20 @@ export function openExternalUrl(url) {
 export function openAboutDialog() {
     const dlg = document.getElementById('aboutDialog');
     if (!dlg) return;
+
+    const isNative = isNativeApp();
+    const btnCheckUpdates = document.getElementById('btnAboutCheckUpdates');
+    if (btnCheckUpdates) {
+        btnCheckUpdates.hidden = !isNative;
+        btnCheckUpdates.style.display = isNative ? '' : 'none';
+    }
+    const aboutStatus = document.getElementById('aboutUpdateStatus');
+    if (aboutStatus) {
+        aboutStatus.textContent = '';
+        aboutStatus.hidden = true;
+        aboutStatus.style.display = 'none';
+    }
+
     if (typeof dlg.showModal === 'function') dlg.showModal();
     else dlg.setAttribute('open', '');
 }
@@ -1973,6 +2047,15 @@ export function setupAboutDialog() {
             openExternalUrl('https://github.com/FS-21/Advanced-SHP-Editor');
         };
     }
+
+    const btnCheckUpdates = document.getElementById('btnAboutCheckUpdates');
+    if (btnCheckUpdates) {
+        btnCheckUpdates.onclick = () => {
+            if (isNativeApp() && typeof uc_checkForUpdates === 'function') {
+                uc_checkForUpdates({ manual: true, source: 'about' });
+            }
+        };
+    }
 }
 
 function setupAboutMenu() {
@@ -1982,6 +2065,17 @@ function setupAboutMenu() {
             e.stopPropagation();
             closeAllMenus();
             openAboutDialog();
+        };
+    }
+
+    const menuCheckUpdates = document.getElementById('menuCheckUpdates');
+    if (menuCheckUpdates) {
+        menuCheckUpdates.onclick = (e) => {
+            e.stopPropagation();
+            closeAllMenus();
+            if (isNativeApp() && typeof uc_checkForUpdates === 'function') {
+                uc_checkForUpdates({ manual: true, source: 'menu' });
+            }
         };
     }
 

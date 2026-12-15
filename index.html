@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script>const APP_VERSION = 'v4.2.6';</script>
+    <script>const APP_VERSION = 'v4.2.7';</script>
     <script>
         // Apply the saved splash preference before first paint to avoid a flash.
         try {
@@ -949,6 +949,11 @@
                                 style="font-size:11px; display:flex; align-items:center; justify-content:center; filter:none !important;">ℹ️</span><span
                                 data-i18n="menu_about_dialog">About Advanced SHP Editor...</span>
                         </div>
+                        <div id="menuCheckUpdates" class="menu-action" data-i18n-title="tt_menu_check_updates" hidden style="display: none;">
+                            <span class="menu-icon"
+                                style="font-size:11px; display:flex; align-items:center; justify-content:center; filter:none !important;">🔄</span><span
+                                data-i18n="menu_check_updates">Check for Updates...</span>
+                        </div>
                         <div class="menu-divider"></div>
                         <div id="menuGitHub" class="menu-action" data-i18n-title="tt_menu_github">
                             <span class="menu-icon"
@@ -1709,24 +1714,25 @@
         </div>
     </dialog>
     <!-- Old resizeDialog removed: replaced by unifiedResizeDialog -->
-    <dialog id="importTmpDialog" class="dialog-modal" style="width: 800px; max-width: 95vw; background: #0f111a;">
-        <h3 style="color: var(--accent); letter-spacing: 1px;"><span data-i18n="dlg_open_tmp_title">OPEN TMP</span>
-            <small style="font-size: 0.8em; font-style: italic; opacity: 0.7; font-weight: normal; margin-left: 10px;"
-                data-i18n="lbl_tmp_format_hint">(Westwood TMP terrain template)</small>
-        </h3>
-        <p data-i18n="msg_open_tmp_warning" id="openTmpWarningMsg"
-            style="color:#ffcc00; font-size:11px; margin-bottom:15px; background: rgba(255, 204, 0, 0.05); padding: 8px; border: 1px solid rgba(255, 204, 0, 0.2);">
+    <dialog id="importTmpDialog" class="dialog-modal fullscreen-file-dialog">
+        <div class="fs-dialog-header">
+            <h3 class="fs-dialog-title"><span data-i18n="dlg_open_tmp_title">OPEN TMP</span>
+                <small class="fs-dialog-subtitle"
+                    data-i18n="lbl_tmp_format_hint">(Westwood TMP terrain template)</small>
+            </h3>
+        </div>
+
+        <p data-i18n="msg_open_tmp_warning" id="openTmpWarningMsg" class="fs-dialog-warning">
             ⚠ Opening a TMP file will overwrite the current project. Save your work first if needed.
         </p>
 
-        <div style="display:flex; gap:15px; height:450px;">
+        <div class="fs-dialog-body">
             <!-- Left: Palette Selection -->
-            <div style="flex: 1; display:flex; flex-direction:column;">
+            <div class="fs-dialog-col-palette">
                 <div class="analysis-header" data-i18n="dlg_shp_step1">1. Load Reference Palette</div>
                 <div class="menu-item palette-selector-menu height-auto" id="menuItemImpTmpPalettes"
-                    style="margin-bottom: 5px;">
-                    <button class="menu-btn"
-                        style="width:100%; text-align:left; display:flex; justify-content:space-between; padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-input); border-radius: 4px; color: var(--accent); font-weight: bold;">
+                    style="margin-bottom: 6px;">
+                    <button class="menu-btn fs-pal-select-btn">
                         <span data-i18n="btn_select_palette">🎨 SELECT PALETTE</span>
                         <span class="arrow" style="opacity: 0.5;">▼</span>
                     </button>
@@ -1739,39 +1745,36 @@
             </div>
 
             <!-- Right: TMP Preview -->
-            <div style="flex:2; display:flex; flex-direction:column;">
+            <div class="fs-dialog-col-main">
                 <div class="analysis-header" data-i18n="dlg_tmp_step2">2. Load TMP File</div>
-                <button id="btnImpTmpLoadFile" class="btn"
-                    style="width:100%; margin-bottom: 5px; background: #2d3748; color: #fff;"
-                    data-i18n="btn_load_tmp">LOAD TMP</button>
-
-                <div style="font-size:12px; color: var(--text-muted); margin-bottom: 5px; font-family: monospace;">
-                    <span data-i18n="lbl_filename">Filename:</span> <span id="impTmpInfo">-</span>
+                <div class="fs-file-action-bar">
+                    <button id="btnImpTmpLoadFile" class="btn fs-btn-load-file"
+                        data-i18n="btn_load_tmp">LOAD TMP</button>
+                    <div class="fs-file-info-line">
+                        <span data-i18n="lbl_filename">Filename:</span> <span id="impTmpInfo">-</span>
+                    </div>
                 </div>
 
-                <div id="impTmpPreviewContainer" class="checkerboard-bg"
-                    style="flex:1; position:relative; display:flex; align-items:center; justify-content:center; border:1px solid var(--border); overflow:hidden; min-height: 250px;">
-                    <canvas id="impTmpCanvas"
-                        style="max-width:100%; max-height:100%; image-rendering:pixelated;"></canvas>
+                <div id="impTmpPreviewContainer" class="checkerboard-bg fs-preview-stage">
+                    <canvas id="impTmpCanvas" class="fs-preview-canvas"></canvas>
                 </div>
 
                 <!-- Tile Data Table (XCC Style) -->
-                <div id="impTmpTileDataLog"
-                    style="height: 120px; overflow-y: scroll; background: #050505; border: 1px solid #333; margin-top: 5px; font-family: 'Courier New', Courier, monospace; font-size: 11px; color: #00ff00;">
+                <div id="impTmpTileDataLog" class="fs-tmp-table-wrap">
                     <table style="width: 100%; border-collapse: collapse; text-align: left;">
                         <thead style="background: #1a202c; position: sticky; top: 0; color: var(--accent);">
                             <tr>
-                                <th style="padding: 2px 4px; border: 1px solid #222; width: 40px;"
+                                <th style="padding: 4px 6px; border: 1px solid #222; width: 48px;"
                                     data-i18n="lbl_tbl_slot">Slot</th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_x">X</th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_y">Y</th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_height">Height
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_x">X</th>
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_y">Y</th>
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_height">Height
                                 </th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_extra_data">
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_extra_data">
                                     Extra Data</th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_land_type">Land
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_land_type">Land
                                     Type</th>
-                                <th style="padding: 2px 4px; border: 1px solid #222;" data-i18n="lbl_tbl_ramp_type">Ramp
+                                <th style="padding: 4px 6px; border: 1px solid #222;" data-i18n="lbl_tbl_ramp_type">Ramp
                                     Type</th>
                             </tr>
                         </thead>
@@ -1784,12 +1787,10 @@
                         </tbody>
                     </table>
                 </div>
-
-                <!-- Preview info -->
             </div>
         </div>
 
-        <div class="dialog-footer" style="padding-top: 20px;">
+        <div class="dialog-footer fs-dialog-footer">
             <button id="btnCancelImpTmp" class="btn-cancel" style="border: 1px solid #4a5568;"
                 data-i18n="btn_cancel">CANCEL</button>
             <button id="btnConfirmImpTmp" class="btn-download" disabled data-i18n="btn_open">OPEN</button>
@@ -1838,18 +1839,19 @@
     </dialog>
 
 
-    <dialog id="newShpDialog" class="dialog-modal" style="width: 800px; max-width: 95vw; background: #0f111a;">
-        <h3 style="color: var(--accent); letter-spacing: 1px;" data-i18n="menu_new">CREATE NEW SHP</h3>
+    <dialog id="newShpDialog" class="dialog-modal fullscreen-file-dialog">
+        <div class="fs-dialog-header">
+            <h3 class="fs-dialog-title" data-i18n="menu_new">CREATE NEW SHP</h3>
+        </div>
 
-        <div style="display: flex; gap: 15px; height: 450px;">
-            <!-- Left Column: Palette (Fixed 240px width to match Open SHP) -->
-            <div style="width: 240px; display:flex; flex-direction:column; flex-shrink:0;">
+        <div class="fs-dialog-body">
+            <!-- Left Column: Palette -->
+            <div class="fs-dialog-col-palette">
                 <div class="analysis-header" data-i18n="dlg_new_shp_step1">1. Load Palette</div>
                 <!-- Palette Menu Dropdown (Shared logic) -->
                 <div class="menu-item palette-selector-menu height-auto" id="menuItemNewPalettes"
-                    style="margin-bottom: 5px;">
-                    <button class="menu-btn"
-                        style="width:100%; text-align:left; display:flex; justify-content:space-between; padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-input); border-radius: 4px; color: var(--accent); font-weight: bold;">
+                    style="margin-bottom: 6px;">
+                    <button class="menu-btn fs-pal-select-btn">
                         <span data-i18n="btn_select_palette">🎨 SELECT PALETTE</span>
                         <span class="arrow" style="opacity: 0.5;">▼</span>
                     </button>
@@ -1858,12 +1860,11 @@
                         <!-- Content populated by JS -->
                     </div>
                 </div>
-                <!-- Box matches Open SHP directly with palette-grid-wrapper -->
                 <div id="newShpPalPreview" class="palette-grid-wrapper"
-                    style="flex:1; border: 1px solid var(--border); background:#000;">
+                    style="border: 1px solid var(--border); background:#000;">
                     <!-- Palette Preview Grid -->
                 </div>
-                <div id="newShpPalInfo" style="font-size: 11px; color: #888; margin-top: 5px; text-align:center;"
+                <div id="newShpPalInfo" style="font-size: 11px; color: #888; margin-top: 6px; text-align:center;"
                     data-i18n="msg_default_pal_loaded">
                     Default Palette loaded.
                 </div>
@@ -1871,68 +1872,69 @@
             </div>
 
             <!-- Right Column: Config -->
-            <div style="flex: 1; display:flex; flex-direction:column;">
+            <div class="fs-dialog-col-main fs-new-config-col">
                 <div class="analysis-header" data-i18n="dlg_new_config">2. Configuration</div>
 
-                <div
-                    style="background: rgba(45, 55, 72, 0.3); padding: 15px; border-radius: 4px; border: 1px solid var(--border); overflow-y:auto;">
-                    <div style="margin-bottom: 12px;">
-                        <label
-                            style="display:block; margin-bottom:4px; color: var(--accent); font-size:11px; text-transform:uppercase;"
-                            data-i18n="lbl_width">Width</label>
-                        <div class="input-stepper">
-                            <button id="btnStepWDec" class="step-btn" data-i18n-title="tt_meta_w_minus">-</button>
-                            <input type="number" id="inpNewShpW" class="input-dark input-step" value="60" min="1">
-                            <button id="btnStepWInc" class="step-btn" data-i18n-title="tt_meta_w_plus">+</button>
+                <div class="fs-new-config-card">
+                    <div class="fs-new-form-grid">
+                        <div>
+                            <label
+                                style="display:block; margin-bottom:6px; color: var(--accent); font-size:11px; text-transform:uppercase;"
+                                data-i18n="lbl_width">Width</label>
+                            <div class="input-stepper">
+                                <button id="btnStepWDec" class="step-btn" data-i18n-title="tt_meta_w_minus">-</button>
+                                <input type="number" id="inpNewShpW" class="input-dark input-step" value="60" min="1">
+                                <button id="btnStepWInc" class="step-btn" data-i18n-title="tt_meta_w_plus">+</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label
+                                style="display:block; margin-bottom:6px; color: var(--accent); font-size:11px; text-transform:uppercase;"
+                                data-i18n="lbl_height">Height</label>
+                            <div class="input-stepper">
+                                <button id="btnStepHDec" class="step-btn" data-i18n-title="tt_meta_h_minus">-</button>
+                                <input type="number" id="inpNewShpH" class="input-dark input-step" value="48" min="1">
+                                <button id="btnStepHInc" class="step-btn" data-i18n-title="tt_meta_h_plus">+</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label
+                                style="display:block; margin-bottom:6px; color: var(--accent); font-size:11px; text-transform:uppercase;"
+                                data-i18n="lbl_frames">Frames</label>
+                            <div class="input-stepper">
+                                <button id="btnStepFDec" class="step-btn" data-i18n-title="tt_meta_f_minus">-</button>
+                                <input type="number" id="inpNewShpF" class="input-dark input-step" value="1" min="1">
+                                <button id="btnStepFInc" class="step-btn" data-i18n-title="tt_meta_f_plus">+</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label
+                                style="display:block; margin-bottom:6px; color: var(--accent); font-size:11px; text-transform:uppercase;"
+                                data-i18n="lbl_target_game">Target Game</label>
+                            <select id="selNewShpFormat" class="input-dark" style="width:100%; height: 34px;">
+                                <option value="ts_ra2" selected data-i18n="opt_shp_game_ts_ra2">Tiberian Sun / Red Alert 2</option>
+                                <option value="td_ra" data-i18n="opt_shp_game_td_ra">Tiberian Dawn / Red Alert 1</option>
+                            </select>
+                        </div>
+
+                        <div class="fs-new-field-wide">
+                            <label
+                                style="display:block; margin-bottom:6px; color: var(--accent); font-size:11px; text-transform:uppercase;"
+                                data-i18n="lbl_compression">Compression</label>
+                            <select id="selNewShpComp" class="input-dark" style="width:100%; height: 34px;">
+                                <option value="3" data-i18n="opt_format80_c">Type 3 (Compressed)</option>
+                                <option value="1" data-i18n="opt_format80_u">Type 1 (Uncompressed)</option>
+                            </select>
                         </div>
                     </div>
 
-                    <div style="margin-bottom: 12px;">
-                        <label
-                            style="display:block; margin-bottom:4px; color: var(--accent); font-size:11px; text-transform:uppercase;"
-                            data-i18n="lbl_height">Height</label>
-                        <div class="input-stepper">
-                            <button id="btnStepHDec" class="step-btn" data-i18n-title="tt_meta_h_minus">-</button>
-                            <input type="number" id="inpNewShpH" class="input-dark input-step" value="48" min="1">
-                            <button id="btnStepHInc" class="step-btn" data-i18n-title="tt_meta_h_plus">+</button>
-                        </div>
-                    </div>
-
-                    <div style="margin-bottom: 12px;">
-                        <label
-                            style="display:block; margin-bottom:4px; color: var(--accent); font-size:11px; text-transform:uppercase;"
-                            data-i18n="lbl_frames">Frames</label>
-                        <div class="input-stepper">
-                            <button id="btnStepFDec" class="step-btn" data-i18n-title="tt_meta_f_minus">-</button>
-                            <input type="number" id="inpNewShpF" class="input-dark input-step" value="1" min="1">
-                            <button id="btnStepFInc" class="step-btn" data-i18n-title="tt_meta_f_plus">+</button>
-                        </div>
-                    </div>
-
-                    <div style="margin-bottom: 12px;">
-                        <label
-                            style="display:block; margin-bottom:4px; color: var(--accent); font-size:11px; text-transform:uppercase;"
-                            data-i18n="lbl_target_game">Target Game</label>
-                        <select id="selNewShpFormat" class="input-dark" style="width:100%;">
-                            <option value="ts_ra2" selected data-i18n="opt_shp_game_ts_ra2">Tiberian Sun / Red Alert 2</option>
-                            <option value="td_ra" data-i18n="opt_shp_game_td_ra">Tiberian Dawn / Red Alert 1</option>
-                        </select>
-                    </div>
-
-                    <div style="margin-bottom: 5px;">
-                        <label
-                            style="display:block; margin-bottom:4px; color: var(--accent); font-size:11px; text-transform:uppercase;"
-                            data-i18n="lbl_compression">Compression</label>
-                        <select id="selNewShpComp" class="input-dark" style="width:100%;">
-                            <option value="3" data-i18n="opt_format80_c">Type 3 (Compressed)</option>
-                            <option value="1" data-i18n="opt_format80_u">Type 1 (Uncompressed)</option>
-                        </select>
-                    </div>
-
-                    <div style="margin-bottom: 5px; margin-top: 10px;">
-                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                            <input type="checkbox" id="cbNewShpSolid" checked>
-                            <span style="font-size:11px; color:#fff; user-select:none;" data-i18n="chk_solid_bg">Start
+                    <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #2d3748;">
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin: 0;">
+                            <input type="checkbox" id="cbNewShpSolid" checked style="width: 16px; height: 16px; accent-color: var(--accent);">
+                            <span style="font-size:12px; color:#fff; user-select:none;" data-i18n="chk_solid_bg">Start
                                 with Solid
                                 Background</span>
                         </label>
@@ -1941,15 +1943,14 @@
 
                 <div style="flex:1;"></div>
 
-                <div
-                    style="background: rgba(255, 204, 0, 0.05); padding: 10px; border-radius: 4px; font-size: 11px; color: #ccaa00; border: 1px solid rgba(255, 204, 0, 0.2);">
-                    ⚠ <span data-i18n="msg_new_shp_warning1">Creates a blank project.</span> <br>
+                <div class="fs-dialog-warning fs-dialog-warning-inline">
+                    ⚠ <span data-i18n="msg_new_shp_warning1">Creates a blank project.</span>
                     <span data-i18n="msg_new_shp_warning2">Current unsaved work will be lost.</span>
                 </div>
             </div>
         </div>
 
-        <div class="dialog-footer" style="margin-top: 20px;">
+        <div class="dialog-footer fs-dialog-footer">
             <button id="btnNewShpCancel" class="btn-cancel" data-i18n="btn_cancel">CANCEL</button>
             <button id="btnNewShpCreate" class="btn btn-primary" data-i18n="btn_create_new">CREATE NEW SHP</button>
         </div>
@@ -2466,25 +2467,26 @@
         <input type="file" id="fileImpFromImage" accept=".png,.pcx,.bmp,.jpg,.jpeg,.jfif,.pjpeg,.pjp,.webp,.gif,.avif,.ico,.svg,.tif,.tiff,image/*" multiple hidden>
     </dialog>
 
-    <dialog id="importShpDialog" class="dialog-modal" style="width: 800px; max-width: 95vw; background: #0f111a;">
-        <h3 style="color: var(--accent); letter-spacing: 1px;"><span data-i18n="dlg_open_shp_title">OPEN SHP</span>
-            <small style="font-size: 0.8em; font-style: italic; opacity: 0.7; font-weight: normal; margin-left: 10px;"
-                data-i18n="lbl_shp_format_hint">(TS
-                & RA2, FORMAT 80)</small>
-        </h3>
-        <p data-i18n="msg_open_shp_warning" id="openShpWarningMsg"
-            style="color:#ffcc00; font-size:11px; margin-bottom:15px; background: rgba(255, 204, 0, 0.05); padding: 8px; border: 1px solid rgba(255, 204, 0, 0.2);">
+    <dialog id="importShpDialog" class="dialog-modal fullscreen-file-dialog">
+        <div class="fs-dialog-header">
+            <h3 class="fs-dialog-title"><span data-i18n="dlg_open_shp_title">OPEN SHP</span>
+                <small class="fs-dialog-subtitle"
+                    data-i18n="lbl_shp_format_hint">(TS
+                    & RA2, FORMAT 80)</small>
+            </h3>
+        </div>
+
+        <p data-i18n="msg_open_shp_warning" id="openShpWarningMsg" class="fs-dialog-warning">
             ⚠ Opening an SHP file will overwrite the current project. Save your work first if needed.
         </p>
 
-        <div style="display:flex; gap:15px; height:450px;">
+        <div class="fs-dialog-body">
             <!-- Left: Palette Selection -->
-            <div style="flex: 1; display:flex; flex-direction:column;">
+            <div class="fs-dialog-col-palette">
                 <div class="analysis-header" data-i18n="dlg_shp_step1">1. Load Reference Palette</div>
                 <div class="menu-item palette-selector-menu height-auto" id="menuItemImpPalettes"
-                    style="margin-bottom: 5px;">
-                    <button class="menu-btn"
-                        style="width:100%; text-align:left; display:flex; justify-content:space-between; padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-input); border-radius: 4px; color: var(--accent); font-weight: bold;">
+                    style="margin-bottom: 6px;">
+                    <button class="menu-btn fs-pal-select-btn">
                         <span data-i18n="btn_select_palette">🎨 SELECT PALETTE</span>
                         <span class="arrow" style="opacity: 0.5;">▼</span>
                     </button>
@@ -2497,21 +2499,19 @@
             </div>
 
             <!-- Right: SHP Preview -->
-            <div style="flex:2; display:flex; flex-direction:column;">
+            <div class="fs-dialog-col-main">
                 <div class="analysis-header" data-i18n="dlg_shp_step2">2. Load SHP File</div>
-                <button id="btnImpShpLoadFile" class="btn"
-                    style="width:100%; margin-bottom: 5px; background: #2d3748; color: #fff;"
-                    data-i18n="btn_load_shp">LOAD
-                    .SHP</button>
-
-                <div style="font-size:12px; color: var(--text-muted); margin-bottom: 5px; font-family: monospace;">
-                    <span data-i18n="lbl_filename">Filename:</span> <span id="impShpInfo">-</span>
+                <div class="fs-file-action-bar">
+                    <button id="btnImpShpLoadFile" class="btn fs-btn-load-file"
+                        data-i18n="btn_load_shp">LOAD
+                        .SHP</button>
+                    <div class="fs-file-info-line">
+                        <span data-i18n="lbl_filename">Filename:</span> <span id="impShpInfo">-</span>
+                    </div>
                 </div>
 
-                <div style="flex:1; position:relative; display:flex; align-items:center; justify-content:center; border:1px solid var(--border); overflow:hidden;"
-                    class="checkerboard-bg">
-                    <canvas id="impShpCanvas"
-                        style="max-width:100%; max-height:100%; image-rendering:pixelated;"></canvas>
+                <div class="checkerboard-bg fs-preview-stage">
+                    <canvas id="impShpCanvas" class="fs-preview-canvas"></canvas>
                 </div>
 
                 <!-- Animation Controls -->
@@ -2520,12 +2520,11 @@
                     <button id="btnImpShpStep" data-i18n-title="tt_imp_step"></button>
                     <input type="range" id="impShpSlider" min="0" value="0" step="1">
                     <span id="impShpCounter"
-                        style="font-family:monospace; color:#fff; min-width:40px; text-align:right;">0/0</span>
+                        style="font-family:monospace; color:#fff; min-width:48px; text-align:right;">0/0</span>
                 </div>
-                <div
-                    style="padding: 5px 10px; background: #1a202c; border: 1px solid var(--border); border-top: none; display: flex; align-items: center; gap: 8px;">
+                <div class="fs-shadow-toggle-bar">
                     <input type="checkbox" id="chkImpShpNoShadow" style="cursor: pointer; accent-color: var(--accent);">
-                    <label for="chkImpShpNoShadow" style="font-size: 11px; color: #aaa; cursor: pointer;"
+                    <label for="chkImpShpNoShadow" style="font-size: 12px; color: #cbd5e0; cursor: pointer; margin: 0;"
                         data-i18n="lbl_hide_shadows">Hide
                         shadows
                         (only first half of frames)</label>
@@ -2533,7 +2532,7 @@
             </div>
         </div>
 
-        <div class="dialog-footer" style="padding-top: 20px;">
+        <div class="dialog-footer fs-dialog-footer">
             <button id="btnCancelImpShp" class="btn-cancel" style="border: 1px solid #4a5568;"
                 data-i18n="btn_cancel">CANCEL</button>
             <button id="btnConfirmImpShp" class="btn-download" disabled data-i18n="btn_open">OPEN</button>
@@ -3220,6 +3219,27 @@
                 </label>
             </div>
         </div>
+
+        <!-- Section: Updates (Desktop Only) -->
+        <div id="prefUpdatesSection" class="uc-pref-card" hidden style="display: none;">
+            <div class="uc-pref-header">
+                <span data-i18n="lbl_pref_updates">🔄 Updates</span>
+                <span id="prefUpdatesVersionBadge" class="uc-version-pill">v4.2.7</span>
+            </div>
+            <p class="uc-pref-desc" data-i18n="lbl_pref_updates_desc">
+                Check GitHub Releases for newer desktop versions of Advanced SHP Editor.
+            </p>
+            <label class="uc-pref-checkbox-row">
+                <input type="checkbox" id="cbPrefCheckUpdatesStartup" checked>
+                <span data-i18n="lbl_pref_check_updates_startup">Check for updates on startup</span>
+            </label>
+            <div class="uc-pref-actions">
+                <button type="button" id="btnPrefCheckUpdates" class="btn btn-download uc-btn-check" data-i18n="btn_check_updates_now">
+                    Check Now
+                </button>
+                <span id="prefUpdateStatus" class="uc-inline-status" hidden style="display: none;" aria-live="polite"></span>
+            </div>
+        </div>
         </div>
 
         <!-- Tab Panel: Keyboard Shortcuts -->
@@ -3253,7 +3273,7 @@
                     <h3 style="color: var(--accent); margin: 0; font-size: 16px; letter-spacing: 1px; font-family: monospace;" data-i18n="dlg_about_title">
                         ABOUT ADVANCED SHP EDITOR
                     </h3>
-                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.6</span>
+                    <span id="aboutVersionBadge" style="background: rgba(0, 255, 157, 0.15); color: #00ff9d; border: 1px solid #00ff9d; font-size: 11px; font-family: monospace; padding: 1px 7px; border-radius: 4px; font-weight: bold;">v4.2.7</span>
                 </div>
                 <div style="font-size: 12px; color: #a0aec0; margin-top: 4px; font-family: monospace;" data-i18n="lbl_about_subtitle">
                     A 2D graphics editor &amp; basic Terrain editor for Tiberian Sun &amp; Red Alert 2
@@ -3295,13 +3315,20 @@
             <div style="font-size: 12px; color: #a0aec0; margin-bottom: 10px; line-height: 1.4;" data-i18n="lbl_about_github_desc">
                 Check out the official GitHub repository for source code, latest updates, issue reporting, and releases:
             </div>
-            <a id="btnAboutGitHub" href="https://github.com/FS-21/Advanced-SHP-Editor" target="_blank" rel="noopener noreferrer"
-                class="btn btn-download" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px; font-size: 13px; font-weight: bold; text-decoration: none; box-sizing: border-box; cursor: pointer; text-align: center; border-radius: 4px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
-                </svg>
-                <span data-i18n="btn_about_github">🌐 View on GitHub / Download Latest Version</span>
-            </a>
+            <div class="uc-about-actions">
+                <a id="btnAboutGitHub" href="https://github.com/FS-21/Advanced-SHP-Editor" target="_blank" rel="noopener noreferrer"
+                    class="btn btn-download uc-about-github-btn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                        <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+                    </svg>
+                    <span data-i18n="btn_about_github">🌐 View on GitHub / Download Latest Version</span>
+                </a>
+                <button type="button" id="btnAboutCheckUpdates" class="btn uc-about-update-btn" hidden style="display: none;">
+                    <span aria-hidden="true">🔄</span>
+                    <span data-i18n="btn_about_check_updates">Check for Updates</span>
+                </button>
+            </div>
+            <div id="aboutUpdateStatus" class="uc-about-status" hidden style="display: none;" aria-live="polite"></div>
         </div>
 
         <!-- Footer -->
@@ -3312,6 +3339,51 @@
             <button id="btnCloseAbout" class="btn btn-cancel" style="padding: 7px 22px; font-size: 12px;" data-i18n="btn_close_about">
                 CLOSE
             </button>
+        </div>
+    </dialog>
+
+    <!-- Update Available Dialog (Desktop Only) -->
+    <dialog id="updateAvailableDialog" class="dialog-modal uc-dialog">
+        <div class="uc-dialog-header">
+            <div class="uc-dialog-icon" aria-hidden="true">🚀</div>
+            <div class="uc-dialog-title-wrap">
+                <h3 class="uc-dialog-title" data-i18n="uc_dlg_title">UPDATE AVAILABLE</h3>
+                <div class="uc-dialog-subtitle" data-i18n="uc_dlg_subtitle">A newer version of Advanced SHP Editor is ready to download.</div>
+            </div>
+        </div>
+
+        <div class="uc-version-strip">
+            <div class="uc-version-compare">
+                <span id="ucCurrentVersion" class="uc-badge uc-badge-current">v4.2.7</span>
+                <span class="uc-version-arrow" aria-hidden="true">→</span>
+                <span id="ucRemoteVersion" class="uc-badge uc-badge-remote">v4.2.7</span>
+            </div>
+            <span id="ucPublishedDate" class="uc-published-date"></span>
+        </div>
+
+        <div id="ucReleaseTitle" class="uc-release-title"></div>
+
+        <div class="uc-notes-section">
+            <div class="uc-notes-label" data-i18n="uc_lbl_release_notes">Release Notes</div>
+            <div id="ucReleaseNotes" class="uc-notes-body"></div>
+        </div>
+
+        <div class="uc-dialog-footer">
+            <button type="button" id="btnUcSkipVersion" class="btn uc-btn-skip" data-i18n="uc_btn_skip_version">
+                Skip This Version
+            </button>
+            <div class="uc-dialog-actions-right">
+                <button type="button" id="btnUcLater" class="btn btn-cancel uc-btn-later" data-i18n="uc_btn_later">
+                    Later
+                </button>
+                <button type="button" id="btnUcOpenRelease" class="btn uc-btn-release" data-i18n="uc_btn_open_release">
+                    Open Release Page
+                </button>
+                <button type="button" id="btnUcDirectDownload" class="btn uc-btn-download" hidden style="display: none;">
+                    <span aria-hidden="true">⬇</span>
+                    <span id="ucDirectDownloadLabel" data-i18n="uc_btn_download">Download</span>
+                </button>
+            </div>
         </div>
     </dialog>
 

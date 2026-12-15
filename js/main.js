@@ -60,6 +60,7 @@ import {
     nativeExitApp, nativeReadClipboardImage, nativeReadClipboardText, nativeWriteClipboardText,
     nativeOpenUrl, nativeGetFileModifiedTime, nativeResolveDroppedFiles
 } from './native_bridge.js';
+import { uc_initUpdateChecker } from './update_checker.js';
 
 
 // Toggle UI visibility based on whether project is loaded
@@ -229,6 +230,11 @@ function init() {
             }).catch(err => {
                 console.warn('[Native CLI] Error checking startup args:', err);
             });
+        }
+
+        // Initialize desktop-only automatic GitHub Releases update checker
+        if (typeof uc_initUpdateChecker === 'function') {
+            uc_initUpdateChecker();
         }
 
 

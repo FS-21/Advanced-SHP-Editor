@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::env;
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 
 #[tauri::command]
 fn register_file_associations(extensions: Vec<String>) -> Result<String, String> {
@@ -480,6 +480,74 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                if let Some(monitor) = win
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .or_else(|| win.primary_monitor().ok().flatten())
+                {
+                    let work = monitor.work_area();
+                    let scale = monitor.scale_factor().max(0.5);
+
+                    let (raw_fw, raw_fh) = match (win.outer_size(), win.inner_size()) {
+                        (Ok(outer), Ok(inner)) => (
+                            outer.width.saturating_sub(inner.width),
+                            outer.height.saturating_sub(inner.height),
+                        ),
+                        _ => (0, 0),
+                    };
+
+                    let eff_frame_w = if raw_fw > 0 { raw_fw } else { (16.0 * scale).round() as u32 };
+                    let eff_frame_h = if raw_fh > 0 { raw_fh } else { (40.0 * scale).round() as u32 };
+                    let margin = (16.0 * scale).round() as u32;
+
+                    let max_inner_w = work.size.width.saturating_sub(eff_frame_w + margin).max(320);
+                    let max_inner_h = work.size.height.saturating_sub(eff_frame_h + margin).max(240);
+
+                    let desired_w = (1240.0 * scale).round() as u32;
+                    let desired_h = (760.0 * scale).round() as u32;
+
+                    let min_w = ((860.0 * scale).round() as u32).min(max_inner_w);
+                    let min_h = ((560.0 * scale).round() as u32).min(max_inner_h);
+
+                    let mut target_w = desired_w.min(max_inner_w).max(min_w);
+                    let mut target_h = desired_h.min(max_inner_h).max(min_h);
+
+                    let _ = win.set_min_size(Some(Size::Physical(PhysicalSize::new(min_w, min_h))));
+                    let _ = win.set_size(Size::Physical(PhysicalSize::new(target_w, target_h)));
+
+                    if let (Ok(outer), Ok(inner)) = (win.outer_size(), win.inner_size()) {
+                        let actual_fw = outer.width.saturating_sub(inner.width);
+                        let actual_fh = outer.height.saturating_sub(inner.height);
+                        let clamped_w = target_w.min(work.size.width.saturating_sub(actual_fw + margin).max(320));
+                        let clamped_h = target_h.min(work.size.height.saturating_sub(actual_fh + margin).max(240));
+                        if clamped_w != target_w || clamped_h != target_h {
+                            target_w = clamped_w;
+                            target_h = clamped_h;
+                            let _ = win.set_min_size(Some(Size::Physical(PhysicalSize::new(
+                                min_w.min(target_w),
+                                min_h.min(target_h),
+                            ))));
+                            let _ = win.set_size(Size::Physical(PhysicalSize::new(target_w, target_h)));
+                        }
+                    }
+
+                    let outer = win.outer_size().unwrap_or(PhysicalSize::new(
+                        target_w.saturating_add(eff_frame_w),
+                        target_h.saturating_add(eff_frame_h),
+                    ));
+                    let offset_x = ((work.size.width as i32) - (outer.width as i32)).max(0) / 2;
+                    let offset_y = ((work.size.height as i32) - (outer.height as i32)).max(0) / 2;
+                    let pos_x = work.position.x + offset_x;
+                    let pos_y = work.position.y + offset_y;
+                    let _ = win.set_position(Position::Physical(PhysicalPosition::new(pos_x, pos_y)));
+                }
+                let _ = win.show();
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();

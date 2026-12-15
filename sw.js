@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shp-editor-20261214_235127';
+const CACHE_NAME = 'shp-editor-20261215_155751';
 const ASSETS = [
     './',
     './advanced_shp_editor.html',

@@ -220,6 +220,12 @@ export function initImportTmp(onConfirm) {
         elements.importTmpDialog.close();
     };
 
+    if (elements.importTmpDialog) {
+        elements.importTmpDialog.addEventListener('close', () => {
+            tmp_stopAnimation();
+        });
+    }
+
     elements.btnConfirmImpTmp.onclick = () => {
         if (onConfirm) onConfirm(impTmpBuffer, impTmpData.filename, impTmpPalette, importPaletteSelectedManually, _lastImpPaletteNodeId);
         

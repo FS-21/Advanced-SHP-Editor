@@ -38,6 +38,7 @@ JS_ORDER = [
     'state.js',
     'native_bridge.js',
     'translations.js',
+    'update_checker.js',
     'shp_td_ra_format.js',
     'shp_format.js',
     'tmp_format.js',
